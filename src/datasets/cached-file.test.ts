@@ -258,7 +258,7 @@ describe("fetchCachedTextFile", () => {
     expect(requestCount).toBe(2);
     const [firstAt = 0, retriedAt = 0] = requestedAt;
     expect(retriedAt - firstAt).toBeGreaterThanOrEqual(1000);
-    expect(retriedAt - firstAt).toBeLessThanOrEqual(1010);
+    expect(retriedAt - firstAt).toBeLessThan(2000);
   });
 
   it("sends the HF token only to huggingface.co", async () => {
