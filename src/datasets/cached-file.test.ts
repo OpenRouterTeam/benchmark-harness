@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import assert from "node:assert/strict";
 
-import { provide, result, runPromise } from "effect/Effect";
+import {
+  forkChild,
+  gen,
+  provide,
+  result,
+  runPromise,
+  sleep,
+  succeed,
+} from "effect/Effect";
+import { join } from "effect/Fiber";
 import { isFailure } from "effect/Result";
+import { TestClock } from "effect/testing";
 
 import { fetchHttpClientLayer } from "../internal/http-client";
 import type { CacheStore } from "./cache-store";
@@ -209,17 +219,46 @@ describe("fetchCachedTextFile", () => {
       new Response("recovered", { status: 200 }),
     ]);
     const { store } = makeMemoryStore();
-    const startedAt = performance.now();
+    const requestedAt: number[] = [];
+    const stubbedFetch = global.fetch;
+
+    const program = gen(function* () {
+      const clock = yield* TestClock.testClockWith((testClock) =>
+        succeed(testClock)
+      );
+      const timedFetch: typeof global.fetch = (input, init) => {
+        requestedAt.push(clock.currentTimeMillisUnsafe());
+        return stubbedFetch(input, init);
+      };
+      global.fetch = Object.assign(timedFetch, {
+        preconnect: stubbedFetch.preconnect,
+      });
+      const fiber = yield* forkChild(
+        fetchCachedTextFile({
+          ...REQUEST,
+          cacheStore: store,
+          retry: { maxRetries: 1, baseDelayMs: 1 },
+        })
+      );
+      for (let step = 0; step < 300; step++) {
+        yield* clock.withLive(sleep("1 millis"));
+        if (requestCount >= 2) {
+          break;
+        }
+        yield* clock.adjust("10 millis");
+      }
+      return yield* join(fiber);
+    });
 
     await expect(
-      run({
-        ...REQUEST,
-        cacheStore: store,
-        retry: { maxRetries: 1, baseDelayMs: 1 },
-      })
+      runPromise(
+        program.pipe(provide(fetchHttpClientLayer), provide(TestClock.layer()))
+      )
     ).resolves.toBe("recovered");
-    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(900);
     expect(requestCount).toBe(2);
+    const [firstAt = 0, retriedAt = 0] = requestedAt;
+    expect(retriedAt - firstAt).toBeGreaterThanOrEqual(1000);
+    expect(retriedAt - firstAt).toBeLessThanOrEqual(1010);
   });
 
   it("sends the HF token only to huggingface.co", async () => {
