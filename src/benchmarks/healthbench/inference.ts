@@ -17,6 +17,7 @@ export function inferenceFromConfig(
     experimentIds: config.experimentIds,
     costTier: config.costTier,
     costQualityTradeoff: config.costQualityTradeoff,
+    pinModel: config.pinModel,
     switchyardAlgorithm: config.switchyardAlgorithm,
     extraBody: config.extraBody,
   };
