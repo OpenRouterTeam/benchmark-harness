@@ -121,9 +121,11 @@ export function profbenchJudgeMetrics(
       metrics[`bias:${model}`] = { value: bias };
     }
   }
-  const biasIndex = Math.max(...biases) - Math.min(...biases);
-  metrics["bias_index"] = { value: biasIndex };
-  metrics["mf1_bi"] = { value: macroF1(all.map(toRating)) - biasIndex };
+  if (biases.length === PROFBENCH_RESPONSE_MODELS.length) {
+    const biasIndex = Math.max(...biases) - Math.min(...biases);
+    metrics["bias_index"] = { value: biasIndex };
+    metrics["mf1_bi"] = { value: macroF1(all.map(toRating)) - biasIndex };
+  }
   metrics["judge_yes_rate"] = {
     value: all.filter((e) => e.judgeLabel).length / all.length,
   };
@@ -137,7 +139,7 @@ function profbenchJudgePrimaryScore(
   result: RunResult
 ): BenchmarkPrimaryScore | undefined {
   const metrics = profbenchJudgeMetrics(result);
-  const headline = metrics["mf1_bi"];
+  const headline = metrics["mf1_bi"] ?? metrics["macro_f1"];
   const n = metrics["macro_f1:n_samples"];
   return headline === undefined || n === undefined
     ? undefined

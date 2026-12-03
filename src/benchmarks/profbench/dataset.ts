@@ -95,8 +95,8 @@ export function profbenchJudgeSamples(
   record: Readonly<Record<string, unknown>>
 ): readonly Sample[] {
   const row = parseRecord(record);
-  return PROFBENCH_RESPONSE_MODELS.flatMap((model) =>
-    row.rubrics.map((c, i): Sample => {
+  return row.rubrics.flatMap((c, i) =>
+    PROFBENCH_RESPONSE_MODELS.map((model): Sample => {
       const response = row[`${model}_response`];
       return {
         id: `profbench-judge-${row.task_id}-${model}-${i}`,

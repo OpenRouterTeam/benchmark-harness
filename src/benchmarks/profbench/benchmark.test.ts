@@ -165,6 +165,12 @@ describe("profbench_judge", () => {
     } as unknown as RunResult;
     const [run] = PROFBENCH_JUDGE_BENCHMARK.runLevelScores?.(result) ?? [];
     expect(run?.metrics["bias:grok4"]).toEqual({ value: 1 });
+    const partial = {
+      sampleScores: result.sampleScores.slice(0, 2),
+    } as unknown as RunResult;
+    const [partialRun] =
+      PROFBENCH_JUDGE_BENCHMARK.runLevelScores?.(partial) ?? [];
+    expect(partialRun?.metrics["mf1_bi"]).toBeUndefined();
     expect(run?.metrics["bias_index"]).toEqual({ value: 1 });
     expect(run?.metrics["mf1_bi"]?.value).toBeCloseTo(
       (run?.metrics["macro_f1"]?.value ?? 0) - 1

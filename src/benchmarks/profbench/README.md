@@ -29,7 +29,7 @@ A verdict counts as met only if the trimmed reply starts with `Yes`, as upstream
 - 3,486 samples: 40 tasks, 3 reference reports, and every criterion. Temperature 0.6, as upstream uses for reasoning judges. Reasoning effort comes from the run config.
 - `macro_f1`: macro-F1 of the judge's Yes/No verdicts against the human labels, also split by `domain:*` and criterion `type:*`.
 - `bias:<model>`: mean of (judge − human) for each reference model. `bias_index` is the max minus the min of these values.
-- Primary score: `mf1_bi` = `macro_f1 − bias_index`, upstream's headline judge metric.
+- Primary score: `mf1_bi` = `macro_f1 − bias_index`, upstream's headline judge metric. It needs verdicts on all three reference models; with fewer, `bias_index` and `mf1_bi` are omitted and the primary score is `macro_f1`. Samples are ordered criterion by criterion, so even a small `--limit` covers all three models.
 
 ## `profbench`
 
