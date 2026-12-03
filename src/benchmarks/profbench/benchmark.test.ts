@@ -129,6 +129,7 @@ describe("profbench_judge", () => {
         { pred: true, human: true },
       ])
     ).toBeCloseTo((0.8 + 2 / 3) / 2);
+    expect(macroF1([{ pred: false, human: false }])).toBe(1);
   });
 
   it("scores agreement and subtracts the bias index", async () => {

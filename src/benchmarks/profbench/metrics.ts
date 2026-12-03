@@ -21,7 +21,13 @@ function classF1(ratings: readonly JudgeRating[], cls: boolean): number {
 }
 
 export function macroF1(ratings: readonly JudgeRating[]): number {
-  return (classF1(ratings, true) + classF1(ratings, false)) / 2;
+  const classes = [true, false].filter((cls) =>
+    ratings.some((r) => r.pred === cls || r.human === cls)
+  );
+  return (
+    classes.reduce((sum, cls) => sum + classF1(ratings, cls), 0) /
+    classes.length
+  );
 }
 
 export function meanPredictionError(ratings: readonly JudgeRating[]): number {
