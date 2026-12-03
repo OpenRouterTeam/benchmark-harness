@@ -29,12 +29,28 @@ const FIXTURE_DOC_002 = {
 };
 describe("Banking Documents", () => {
   let originalFetch: typeof global.fetch;
-  beforeEach(() => {
+  let cacheDir: string;
+  const originalCacheEnv = {
+    BENCH_DATASET_CACHE_DIR: process.env.BENCH_DATASET_CACHE_DIR,
+    BENCH_DATASET_CACHE_BACKEND: process.env.BENCH_DATASET_CACHE_BACKEND,
+  };
+  beforeEach(async () => {
     originalFetch = global.fetch;
     seedBankingDocumentsCache([]);
+    cacheDir = await mkdtemp(join(tmpdir(), "banking-docs-cache-"));
+    process.env.BENCH_DATASET_CACHE_DIR = cacheDir;
+    delete process.env.BENCH_DATASET_CACHE_BACKEND;
   });
-  afterEach(() => {
+  afterEach(async () => {
     global.fetch = originalFetch;
+    for (const [name, value] of Object.entries(originalCacheEnv)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+    await rm(cacheDir, { recursive: true, force: true });
   });
   describe("getBankingDocument", () => {
     it("looks up by id from cache", () => {
