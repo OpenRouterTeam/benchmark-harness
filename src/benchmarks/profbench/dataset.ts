@@ -91,7 +91,7 @@ export const PROFBENCH_GRADER_PROMPTS = ["upstream", "verified"] as const;
 export type ProfbenchGraderPrompt = (typeof PROFBENCH_GRADER_PROMPTS)[number];
 
 const VERIFIED_GUIDANCE =
-  "Check correctness, not just presence: if the criterion asks for a calculation, value or statement, it is satisfied only if the result and every input it depends on are correct. A correct formula or approach applied to wrong or unsupported inputs does not satisfy it. Judge the result in the context of the whole response: a matching value or statement does not count if it rests on an earlier error or is contradicted elsewhere in the response. Equivalent forms (units, notation, algebraically equivalent expressions) do count. ";
+  "Check correctness, not just presence: the criterion is not satisfied if the response or task shows that the result, or an input it depends on, is wrong. Examples: a correct formula applied to a number that contradicts the task or an earlier step, or a matching value that rests on an earlier error or is contradicted elsewhere in the response. Do not penalize inputs you cannot check; if nothing shows an error, judge the criterion as written. Equivalent forms (units, notation, algebraically equivalent expressions) count. ";
 
 export function buildJudgePrompt(
   response: string,
