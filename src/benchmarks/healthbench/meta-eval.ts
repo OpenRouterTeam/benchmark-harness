@@ -43,7 +43,7 @@ export function healthBenchMetaEvalSolver(
       let output: ModelOutput | undefined;
       for (let n = 0; n < GRADER_ATTEMPTS; n++) {
         output = yield* withCallCacheSalt(
-          `healthbench-meta-eval-attempt-${n}`,
+          `healthbench-meta-eval-${state.sample.id}-attempt-${n}`,
           model.generate(state.messages, config)
         );
         if (Result.isSuccess(parseGraderVerdict(output.completion))) {

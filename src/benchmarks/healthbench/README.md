@@ -26,7 +26,7 @@
 
 ## `healthbench_meta_eval`
 
-- The model receives one user message containing the grader prompt filled with the conversation, the completion and the rubric item. Temperature defaults to 0.5. Invalid JSON is retried up to 3 times with distinct cache salts. A sample that is still unparseable is skipped.
+- The model receives one user message containing the grader prompt filled with the conversation, the completion and the rubric item. Temperature defaults to 0.5. Invalid JSON is retried up to 3 times with distinct per-sample cache salts. A sample that is still unparseable is skipped.
 - Run score = `pairwise_model_f1_balanced`: the mean of positive- and negative-class F1, where every (model label, physician label) pair counts once. `runLevelScores` reports every pairwise precision, recall, F1 and balanced metric, overall and per `cluster:*` category, using simple-evals' metric names.
 - Per-sample `C`/`I` is whether at least half of the physicians agree with the model. It is only a convenience; use the run score.
 - The physician-vs-physician baseline from simple-evals is not computed.
