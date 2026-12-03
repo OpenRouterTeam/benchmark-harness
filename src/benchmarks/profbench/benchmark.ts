@@ -25,6 +25,7 @@ import {
   Responses,
   makeResponsesLayer,
 } from "../../providers/responses-client";
+import { withAuxiliaryUsage } from "../../runtime/generation-ids";
 import { withCallCacheSalt } from "../../runtime/response-cache";
 import type { ProfbenchBenchmarkConfig } from "../benchmark-config";
 import { PROFBENCH_META } from "../benchmark-meta";
@@ -100,11 +101,13 @@ function gradeCriterion(
 ): Effect<boolean, ModelError> {
   return withCallCacheSalt(
     `profbench-criterion-${index}`,
-    judgeCall(responses, judge, {
-      userInput: buildJudgePrompt(response, criterion.description),
-      schemaName: "profbench_criterion",
-      parseVerdict: (text) => Result.succeed(parseJudgeLabel(text)),
-    }).pipe(map((r) => r.verdict))
+    withAuxiliaryUsage(
+      judgeCall(responses, judge, {
+        userInput: buildJudgePrompt(response, criterion.description),
+        schemaName: "profbench_criterion",
+        parseVerdict: (text) => Result.succeed(parseJudgeLabel(text)),
+      }).pipe(map((r) => r.verdict))
+    )
   );
 }
 
