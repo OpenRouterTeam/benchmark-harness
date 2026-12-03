@@ -63,6 +63,9 @@ describe("profbenchJudgeSamples", () => {
     expect(withTask?.input).toStartWith(
       "Task:\n\nValue the company.\n\nResponse:\n\no3 report"
     );
+    const verified = profbenchJudgeSamples(ROW, false, "verified")[0];
+    expect(verified?.input).toContain("Check correctness, not just presence");
+    expect(verified?.input).toEndWith("Only answer Yes or No.");
     expect(grok?.metadata).toMatchObject({
       responseModel: "grok4",
       humanLabel: false,

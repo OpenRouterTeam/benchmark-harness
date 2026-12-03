@@ -42,4 +42,5 @@ A verdict counts as met only if the trimmed reply starts with `Yes`, as upstream
 | option | benchmark | default | description |
 | --- | --- | --- | --- |
 | `includePrompt` | `profbench_judge` | `false` | Prepend `Task:\n\n{prompt}\n\n` so the judge sees the original task. Upstream omits it. |
+| `graderPrompt` | `profbench_judge` | `upstream` | `verified` adds guidance to check inputs and whole-response consistency, not just presence. |
 | `graderModel` | `profbench` | `openai/gpt-oss-120b` | Model that grades each report. |

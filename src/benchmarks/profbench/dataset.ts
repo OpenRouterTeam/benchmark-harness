@@ -87,18 +87,27 @@ export function profbenchReportSamples(
   ];
 }
 
+export const PROFBENCH_GRADER_PROMPTS = ["upstream", "verified"] as const;
+export type ProfbenchGraderPrompt = (typeof PROFBENCH_GRADER_PROMPTS)[number];
+
+const VERIFIED_GUIDANCE =
+  "Check correctness, not just presence: if the criterion asks for a calculation, value or statement, it is satisfied only if the result and every input it depends on are correct. A correct formula or approach applied to wrong or unsupported inputs does not satisfy it. Judge the result in the context of the whole response: a matching value or statement does not count if it rests on an earlier error or is contradicted elsewhere in the response. Equivalent forms (units, notation, algebraically equivalent expressions) do count. ";
+
 export function buildJudgePrompt(
   response: string,
   criterion: string,
-  task?: string
+  task?: string,
+  variant: ProfbenchGraderPrompt = "upstream"
 ): string {
   const prefix = task === undefined ? "" : `Task:\n\n${task}\n\n`;
-  return `${prefix}Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. Only answer Yes or No.`;
+  const guidance = variant === "verified" ? VERIFIED_GUIDANCE : "";
+  return `${prefix}Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. ${guidance}Only answer Yes or No.`;
 }
 
 export function profbenchJudgeSamples(
   record: Readonly<Record<string, unknown>>,
-  includePrompt = false
+  includePrompt = false,
+  graderPrompt: ProfbenchGraderPrompt = "upstream"
 ): readonly Sample[] {
   const row = parseRecord(record);
   return row.rubrics.flatMap((c, i) =>
@@ -109,7 +118,8 @@ export function profbenchJudgeSamples(
         input: buildJudgePrompt(
           response,
           c.criterion_description,
-          includePrompt ? row.prompt : undefined
+          includePrompt ? row.prompt : undefined,
+          graderPrompt
         ),
         target: { text: c[`${model}_fulfilment`] ? "Yes" : "No" },
         metadata: {
@@ -177,10 +187,11 @@ export function makeProfbenchDatasetLayer(
 
 export function makeProfbenchJudgeDatasetLayer(
   retryConfig?: RetryConfig,
-  includePrompt = false
+  includePrompt = false,
+  graderPrompt: ProfbenchGraderPrompt = "upstream"
 ): Layer<Dataset> {
   return makeProfbenchLayer(
-    (record) => profbenchJudgeSamples(record, includePrompt),
+    (record) => profbenchJudgeSamples(record, includePrompt, graderPrompt),
     PROFBENCH_JUDGE_SAMPLES,
     retryConfig
   );

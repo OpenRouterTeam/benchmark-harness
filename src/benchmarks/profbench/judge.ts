@@ -155,7 +155,11 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   makeDatasetLayer: (retryConfig) =>
     makeProfbenchJudgeDatasetLayer(retryConfig),
   makeDatasetLayerForConfig: (config, retryConfig) =>
-    makeProfbenchJudgeDatasetLayer(retryConfig, config.includePrompt),
+    makeProfbenchJudgeDatasetLayer(
+      retryConfig,
+      config.includePrompt,
+      config.graderPrompt
+    ),
   scorer: profbenchJudgeScorer,
   runLevelScores: (result) => [
     { name: "profbench_judge", metrics: profbenchJudgeMetrics(result) },

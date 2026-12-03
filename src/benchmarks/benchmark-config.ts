@@ -16,6 +16,7 @@ import {
   TAU_BENCH_AIRLINE_META,
 } from "./benchmark-meta";
 import { DracoPanelConfigSchema } from "./draco/schemas";
+import { PROFBENCH_GRADER_PROMPTS } from "./profbench/dataset";
 import { SearchLaneConfigSchema } from "./search/core/config";
 import { BankingRetrievalConfigSchema } from "./tau3-bench-banking/retrieval-config";
 import { ToolCallSchemaFuzzGenerator } from "./toolcall-schema-fuzz/options";
@@ -307,6 +308,12 @@ export const ProfbenchJudgeOptionsSchema = z.object({
     .default(false)
     .describe(
       "Show the judge the original task prompt before the response. Upstream omits it."
+    ),
+  graderPrompt: z
+    .enum(PROFBENCH_GRADER_PROMPTS)
+    .default("upstream")
+    .describe(
+      "upstream: the paper's Yes/No prompt. verified: also require correct inputs and a result consistent with the whole response."
     ),
 });
 
