@@ -1,11 +1,15 @@
 import { TaggedError } from "effect/Data";
 import type { Effect } from "effect/Effect";
 import { fail, forEach, gen, succeed } from "effect/Effect";
-import type { HttpClientError } from "effect/http";
-import { HttpClient } from "effect/http";
+import type { HttpClient, HttpClientError } from "effect/http";
 import * as Result from "effect/Result";
 import type { Semaphore } from "effect/Semaphore";
 
+import type { CachedFileError } from "../../datasets/cached-file";
+import {
+  fetchCachedTextFile,
+  jsonTextValidator,
+} from "../../datasets/cached-file";
 import { parseSchema, z } from "../../internal/zod";
 import {
   BANKING_SOURCE_BASE_URL,
@@ -20,7 +24,6 @@ export interface BankingDocument {
 
 interface DocumentListingEntry {
   readonly name: string;
-  readonly download_url: string;
 }
 
 const BankingDocumentSchema: z.ZodType<BankingDocument> = z.object({
@@ -31,7 +34,6 @@ const BankingDocumentSchema: z.ZodType<BankingDocument> = z.object({
 
 const DocumentListingEntrySchema: z.ZodType<DocumentListingEntry> = z.object({
   name: z.string(),
-  download_url: z.string(),
 });
 
 const DocumentListingSchema = z.array(DocumentListingEntrySchema);
@@ -53,7 +55,7 @@ export function ensureBankingDocuments(
   fetchLock: Semaphore
 ): Effect<
   void,
-  DocumentFetchError | HttpClientError.HttpClientError,
+  DocumentFetchError | CachedFileError | HttpClientError.HttpClientError,
   HttpClient.HttpClient
 > {
   if (docIds.every((id) => BANKING_DOCUMENTS_CACHE.has(id))) {
@@ -61,17 +63,12 @@ export function ensureBankingDocuments(
   }
   return fetchLock.withPermits(1)(
     gen(function* () {
-      const client = yield* HttpClient.HttpClient;
       const missingIds = docIds.filter(
         (id) => !BANKING_DOCUMENTS_CACHE.has(id)
       );
       const fetchedDocuments = yield* forEach(
         missingIds,
-        (id) => {
-          const encodedId = encodeURIComponent(id);
-          const url = `${DOCUMENT_BASE_URL}/${encodedId}.json`;
-          return fetchBankingDocument({ client, id, url });
-        },
+        (id) => fetchBankingDocument(id),
         { concurrency: 16 }
       );
       for (const document of fetchedDocuments) {
@@ -85,7 +82,7 @@ export function ensureAllBankingDocuments(
   fetchLock: Semaphore
 ): Effect<
   void,
-  DocumentFetchError | HttpClientError.HttpClientError,
+  DocumentFetchError | CachedFileError | HttpClientError.HttpClientError,
   HttpClient.HttpClient
 > {
   if (isFullCorpusCached) {
@@ -96,21 +93,11 @@ export function ensureAllBankingDocuments(
       if (isFullCorpusCached) {
         return;
       }
-      const client = yield* HttpClient.HttpClient;
-      const response = yield* client.get(DOCUMENT_LISTING_URL, {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "openrouter-bench-harness",
-        },
+      const listingText = yield* fetchCachedTextFile({
+        url: DOCUMENT_LISTING_URL,
+        validate: jsonTextValidator("array"),
       });
-      if (response.status < 200 || response.status >= 300) {
-        return yield* fail(
-          new DocumentFetchError({
-            message: `HTTP ${response.status} when fetching banking document listing`,
-          })
-        );
-      }
-      const listingJson: unknown = yield* response.json;
+      const listingJson: unknown = JSON.parse(listingText);
       const listingResult = parseSchema(DocumentListingSchema, listingJson);
       if (Result.isFailure(listingResult)) {
         return yield* fail(
@@ -127,7 +114,7 @@ export function ensureAllBankingDocuments(
         missingEntries,
         (entry) => {
           const id = entry.name.replace(/\.json$/u, "");
-          return fetchBankingDocument({ client, id, url: entry.download_url });
+          return fetchBankingDocument(id);
         },
         { concurrency: 16 }
       );
@@ -188,28 +175,23 @@ export function seedBankingDocumentsCache(
   }
 }
 
-function fetchBankingDocument({
-  client,
-  id,
-  url,
-}: {
-  readonly client: HttpClient.HttpClient;
-  readonly id: string;
-  readonly url: string;
-}): Effect<
+function bankingDocumentUrl(id: string): string {
+  return `${DOCUMENT_BASE_URL}/${encodeURIComponent(id)}.json`;
+}
+
+function fetchBankingDocument(
+  id: string
+): Effect<
   BankingDocument,
-  DocumentFetchError | HttpClientError.HttpClientError
+  DocumentFetchError | CachedFileError | HttpClientError.HttpClientError,
+  HttpClient.HttpClient
 > {
   return gen(function* () {
-    const response = yield* client.get(url);
-    if (response.status < 200 || response.status >= 300) {
-      return yield* fail(
-        new DocumentFetchError({
-          message: `HTTP ${response.status} when fetching document ${id}`,
-        })
-      );
-    }
-    const json: unknown = yield* response.json;
+    const text = yield* fetchCachedTextFile({
+      url: bankingDocumentUrl(id),
+      validate: jsonTextValidator("object"),
+    });
+    const json: unknown = JSON.parse(text);
     const parseResult = parseSchema(BankingDocumentSchema, json);
     if (Result.isFailure(parseResult)) {
       return yield* fail(
