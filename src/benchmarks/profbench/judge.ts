@@ -152,7 +152,10 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   defaultEpochs: PROFBENCH_JUDGE_META.defaultEpochs,
   isConfig: (config): config is ProfbenchJudgeBenchmarkConfig =>
     config.benchmarkId === "profbench_judge",
-  makeDatasetLayer: makeProfbenchJudgeDatasetLayer,
+  makeDatasetLayer: (retryConfig) =>
+    makeProfbenchJudgeDatasetLayer(retryConfig),
+  makeDatasetLayerForConfig: (config, retryConfig) =>
+    makeProfbenchJudgeDatasetLayer(retryConfig, config.includePrompt),
   scorer: profbenchJudgeScorer,
   runLevelScores: (result) => [
     { name: "profbench_judge", metrics: profbenchJudgeMetrics(result) },

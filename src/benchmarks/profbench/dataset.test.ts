@@ -59,6 +59,10 @@ describe("profbenchJudgeSamples", () => {
     expect(grok?.input).toBe(
       "Response:\n\ngrok report\n\nEvaluate whether the response above satisfies this criterion: Uses a DCF. Only answer Yes or No."
     );
+    const withTask = profbenchJudgeSamples(ROW, true)[0];
+    expect(withTask?.input).toStartWith(
+      "Task:\n\nValue the company.\n\nResponse:\n\no3 report"
+    );
     expect(grok?.metadata).toMatchObject({
       responseModel: "grok4",
       humanLabel: false,

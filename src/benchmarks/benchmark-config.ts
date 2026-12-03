@@ -301,11 +301,19 @@ export type ProfbenchBenchmarkConfig = z.infer<
   typeof ProfbenchBenchmarkConfigSchema
 >;
 
-export const ProfbenchJudgeOptionsSchema = z.object({});
+export const ProfbenchJudgeOptionsSchema = z.object({
+  includePrompt: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Show the judge the original task prompt before the response. Upstream omits it."
+    ),
+});
 
 export const ProfbenchJudgeBenchmarkConfigSchema = z.object({
   benchmarkId: z.literal("profbench_judge"),
   ...ModelBenchmarkBaseSchema.shape,
+  ...ProfbenchJudgeOptionsSchema.shape,
 });
 
 export type ProfbenchJudgeBenchmarkConfig = z.infer<

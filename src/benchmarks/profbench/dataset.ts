@@ -87,12 +87,18 @@ export function profbenchReportSamples(
   ];
 }
 
-export function buildJudgePrompt(response: string, criterion: string): string {
-  return `Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. Only answer Yes or No.`;
+export function buildJudgePrompt(
+  response: string,
+  criterion: string,
+  task?: string
+): string {
+  const prefix = task === undefined ? "" : `Task:\n\n${task}\n\n`;
+  return `${prefix}Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. Only answer Yes or No.`;
 }
 
 export function profbenchJudgeSamples(
-  record: Readonly<Record<string, unknown>>
+  record: Readonly<Record<string, unknown>>,
+  includePrompt = false
 ): readonly Sample[] {
   const row = parseRecord(record);
   return row.rubrics.flatMap((c, i) =>
@@ -100,7 +106,11 @@ export function profbenchJudgeSamples(
       const response = row[`${model}_response`];
       return {
         id: `profbench-judge-${row.task_id}-${model}-${i}`,
-        input: buildJudgePrompt(response, c.criterion_description),
+        input: buildJudgePrompt(
+          response,
+          c.criterion_description,
+          includePrompt ? row.prompt : undefined
+        ),
         target: { text: c[`${model}_fulfilment`] ? "Yes" : "No" },
         metadata: {
           taskId: row.task_id,
@@ -166,10 +176,11 @@ export function makeProfbenchDatasetLayer(
 }
 
 export function makeProfbenchJudgeDatasetLayer(
-  retryConfig?: RetryConfig
+  retryConfig?: RetryConfig,
+  includePrompt = false
 ): Layer<Dataset> {
   return makeProfbenchLayer(
-    profbenchJudgeSamples,
+    (record) => profbenchJudgeSamples(record, includePrompt),
     PROFBENCH_JUDGE_SAMPLES,
     retryConfig
   );
