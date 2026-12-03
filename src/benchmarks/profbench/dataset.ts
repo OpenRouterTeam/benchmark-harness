@@ -1,0 +1,176 @@
+import { gen, succeed } from "effect/Effect";
+import { HttpClient } from "effect/http";
+import type { Layer } from "effect/Layer";
+import { effect, provide } from "effect/Layer";
+import type { Stream } from "effect/Stream";
+import { drop, flatMap, fromIterable, take } from "effect/Stream";
+
+import { resolveCacheStore } from "../../datasets/cache-store";
+import type { HfDatasetConfig } from "../../datasets/huggingface";
+import { makeHfPageFetcher, paginateHfRows } from "../../datasets/huggingface";
+import type { DatasetError, Sample } from "../../harness/core";
+import type { DatasetStreamOptions } from "../../harness/dataset";
+import { Dataset } from "../../harness/dataset";
+import { definedValues } from "../../internal/guards";
+import { fetchHttpClientLayer } from "../../internal/http-client";
+import { parseSchema, z } from "../../internal/zod";
+import type { RetryConfig } from "../../runtime/retry";
+
+export const PROFBENCH_DATASET = "nvidia/ProfBench";
+export const PROFBENCH_TASKS = 40;
+export const PROFBENCH_RESPONSE_MODELS = ["o3", "grok4", "r1-0528"] as const;
+export const PROFBENCH_JUDGE_SAMPLES = 3486;
+
+export const WEIGHT_SCALE = {
+  Critical: 4,
+  Major: 3,
+  Minor: 2,
+  Additional: 1,
+} as const;
+
+const CriterionRecordSchema = z.object({
+  criterion_description: z.string().min(1),
+  criterion_weight: z.enum(["Critical", "Major", "Minor", "Additional"]),
+  criterion_type: z.array(z.string()),
+  o3_fulfilment: z.boolean(),
+  grok4_fulfilment: z.boolean(),
+  "r1-0528_fulfilment": z.boolean(),
+});
+
+const RecordSchema = z.object({
+  task_id: z.string().min(1),
+  domain: z.string().min(1),
+  prompt: z.string().min(1),
+  o3_response: z.string(),
+  grok4_response: z.string(),
+  "r1-0528_response": z.string(),
+  rubrics: z.array(CriterionRecordSchema).min(1),
+});
+
+export const ProfbenchCriterionSchema = z.object({
+  description: z.string(),
+  weight: z.number(),
+  types: z.array(z.string()),
+});
+
+export type ProfbenchCriterion = z.infer<typeof ProfbenchCriterionSchema>;
+
+function parseRecord(
+  record: Readonly<Record<string, unknown>>
+): z.infer<typeof RecordSchema> {
+  const parsed = parseSchema(RecordSchema, record);
+  if (parsed._tag === "Failure") {
+    throw new Error(`invalid ProfBench row: ${parsed.failure.message}`);
+  }
+  return parsed.success;
+}
+
+export function profbenchReportSamples(
+  record: Readonly<Record<string, unknown>>
+): readonly Sample[] {
+  const row = parseRecord(record);
+  return [
+    {
+      id: `profbench-${row.task_id}`,
+      input: row.prompt,
+      target: { text: "" },
+      metadata: {
+        taskId: row.task_id,
+        domain: row.domain,
+        rubric: row.rubrics.map((c) => ({
+          description: c.criterion_description,
+          weight: WEIGHT_SCALE[c.criterion_weight],
+          types: c.criterion_type,
+        })),
+      },
+    },
+  ];
+}
+
+export function buildJudgePrompt(response: string, criterion: string): string {
+  return `Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. Only answer Yes or No.`;
+}
+
+export function profbenchJudgeSamples(
+  record: Readonly<Record<string, unknown>>
+): readonly Sample[] {
+  const row = parseRecord(record);
+  return PROFBENCH_RESPONSE_MODELS.flatMap((model) =>
+    row.rubrics.map((c, i): Sample => {
+      const response = row[`${model}_response`];
+      return {
+        id: `profbench-judge-${row.task_id}-${model}-${i}`,
+        input: buildJudgePrompt(response, c.criterion_description),
+        target: { text: c[`${model}_fulfilment`] ? "Yes" : "No" },
+        metadata: {
+          taskId: row.task_id,
+          domain: row.domain,
+          responseModel: model,
+          types: c.criterion_type,
+          humanLabel: c[`${model}_fulfilment`],
+        },
+      };
+    })
+  );
+}
+
+function makeProfbenchLayer(
+  toSamples: (record: Readonly<Record<string, unknown>>) => readonly Sample[],
+  total: number,
+  retryConfig?: RetryConfig
+): Layer<Dataset> {
+  const config: HfDatasetConfig = {
+    dataset: PROFBENCH_DATASET,
+    config: "default",
+    split: "test",
+    pageSize: PROFBENCH_TASKS,
+    recordToSample: () => {
+      throw new Error("unused");
+    },
+    ...definedValues({ retry: retryConfig }),
+  };
+  const makeService = gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const fetchPage = makeHfPageFetcher(config, client, resolveCacheStore());
+    const stream = (
+      opts?: DatasetStreamOptions
+    ): Stream<Sample, DatasetError> => {
+      const start = opts?.start ?? 0;
+      const end = Math.min(opts?.end ?? total, total);
+      return paginateHfRows({
+        fetchPage,
+        pageSize: PROFBENCH_TASKS,
+        dataset: PROFBENCH_DATASET,
+        start: 0,
+        end: PROFBENCH_TASKS,
+        mapRow: (row) => toSamples(row.row),
+      }).pipe(
+        flatMap((samples) => fromIterable(samples)),
+        drop(start),
+        take(Math.max(0, end - start))
+      );
+    };
+    return Dataset.of({ stream, size: succeed(total) });
+  });
+  return effect(Dataset, makeService).pipe(provide(fetchHttpClientLayer));
+}
+
+export function makeProfbenchDatasetLayer(
+  retryConfig?: RetryConfig
+): Layer<Dataset> {
+  return makeProfbenchLayer(
+    profbenchReportSamples,
+    PROFBENCH_TASKS,
+    retryConfig
+  );
+}
+
+export function makeProfbenchJudgeDatasetLayer(
+  retryConfig?: RetryConfig
+): Layer<Dataset> {
+  return makeProfbenchLayer(
+    profbenchJudgeSamples,
+    PROFBENCH_JUDGE_SAMPLES,
+    retryConfig
+  );
+}
