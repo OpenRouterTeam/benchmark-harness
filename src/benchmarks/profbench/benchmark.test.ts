@@ -109,6 +109,9 @@ describe("profbench scoring", () => {
       )
     );
     expect(sent).toHaveLength(2);
+    expect(JSON.stringify(sent[0]?.input)).not.toContain(
+      "Avoid two opposite mistakes"
+    );
     expect(score.answer).toBe("0.8000");
     const result = {
       sampleScores: [{ sampleId: "s", epoch: 0, score }],
@@ -116,6 +119,35 @@ describe("profbench scoring", () => {
     const [scores] = PROFBENCH_BENCHMARK.runLevelScores?.(result) ?? [];
     expect(scores?.metrics["overall"]).toEqual({ value: 0.8 });
     expect(scores?.metrics["type:Style"]).toEqual({ value: 0 });
+  });
+});
+
+describe("profbench verified grader prompt", () => {
+  it("adds the verified guidance to every grader call", async () => {
+    const sent: ResponsesRequest[] = [];
+    const responses: ResponsesService = {
+      send: (body) => {
+        sent.push(body);
+        return succeed(judgeResult("Yes"));
+      },
+    };
+    await runPromise(
+      profbenchScorer(
+        responses,
+        { judgeModel: "openai/gpt-oss-120b" },
+        "verified"
+      )(
+        state("report", {
+          taskId: "Fin-0",
+          domain: "Finance MBA",
+          rubric: [crit("Uses a DCF", 4, ["Reasoning"])],
+        }),
+        { text: "" }
+      )
+    );
+    expect(JSON.stringify(sent[0]?.input)).toContain(
+      "Avoid two opposite mistakes"
+    );
   });
 });
 

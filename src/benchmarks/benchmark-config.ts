@@ -290,6 +290,12 @@ export const ProfbenchOptionsSchema = z.object({
   graderModel: zDefaultedText(PROFBENCH_META.graderModel).describe(
     "Model that grades each report against every expert rubric criterion."
   ),
+  graderPrompt: z
+    .enum(PROFBENCH_GRADER_PROMPTS)
+    .default("upstream")
+    .describe(
+      "upstream: the paper's Yes/No prompt. verified: also require correct inputs and a result consistent with the whole response."
+    ),
 });
 
 export const ProfbenchBenchmarkConfigSchema = z.object({

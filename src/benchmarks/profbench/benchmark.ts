@@ -31,7 +31,7 @@ import type { ProfbenchBenchmarkConfig } from "../benchmark-config";
 import { PROFBENCH_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
 import type { Benchmark, BenchmarkPrimaryScore } from "../types";
-import type { ProfbenchCriterion } from "./dataset";
+import type { ProfbenchCriterion, ProfbenchGraderPrompt } from "./dataset";
 import {
   ProfbenchCriterionSchema,
   buildJudgePrompt,
@@ -97,13 +97,19 @@ function gradeCriterion(
   judge: JudgeConfig,
   response: string,
   criterion: ProfbenchCriterion,
-  index: number
+  index: number,
+  graderPrompt: ProfbenchGraderPrompt
 ): Effect<boolean, ModelError> {
   return withCallCacheSalt(
     `profbench-criterion-${index}`,
     withAuxiliaryUsage(
       judgeCall(responses, judge, {
-        userInput: buildJudgePrompt(response, criterion.description),
+        userInput: buildJudgePrompt(
+          response,
+          criterion.description,
+          undefined,
+          graderPrompt
+        ),
         schemaName: "profbench_criterion",
         parseVerdict: (text) => Result.succeed(parseJudgeLabel(text)),
       }).pipe(map((r) => r.verdict))
@@ -113,7 +119,8 @@ function gradeCriterion(
 
 export function profbenchScorer(
   responses: ResponsesService,
-  judge: Omit<JudgeConfig, "reasoningEffort">
+  judge: Omit<JudgeConfig, "reasoningEffort">,
+  graderPrompt: ProfbenchGraderPrompt = "upstream"
 ): ScorerService {
   return (state) =>
     gen(function* () {
@@ -135,7 +142,8 @@ export function profbenchScorer(
               { ...judge, reasoningEffort: graderEffort(domain, criterion) },
               completion,
               criterion,
-              index
+              index,
+              graderPrompt
             ).pipe(map((met): CriterionGrade => ({ criterion, met }))),
           { concurrency: GRADER_CONCURRENCY }
         )
@@ -258,7 +266,7 @@ function makeProfbenchScorerLayer(
   return layerEffect(Scorer)(
     gen(function* () {
       const responses = yield* Responses;
-      return Scorer.of(profbenchScorer(responses, judge));
+      return Scorer.of(profbenchScorer(responses, judge, config.graderPrompt));
     })
   ).pipe(
     layerProvide(
