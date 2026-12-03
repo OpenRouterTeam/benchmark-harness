@@ -64,7 +64,7 @@ describe("profbenchJudgeSamples", () => {
       "Task:\n\nValue the company.\n\nResponse:\n\no3 report"
     );
     const verified = profbenchJudgeSamples(ROW, false, "verified")[0];
-    expect(verified?.input).toContain("Check correctness, not just presence");
+    expect(verified?.input).toContain("Avoid two opposite mistakes");
     expect(verified?.input).toEndWith("Only answer Yes or No.");
     expect(grok?.metadata).toMatchObject({
       responseModel: "grok4",
