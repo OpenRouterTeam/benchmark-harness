@@ -86,7 +86,7 @@ export const PRBENCH_META = {
   id: "prbench",
   defaultEpochs: 1,
   temperature: 1,
-  graderModel: "openai/gpt-5-mini",
+  graderModel: "openai/gpt-6.2-sol",
   graderReasoningEffort: "high",
 } as const satisfies BenchmarkMeta & {
   readonly graderReasoningEffort: "high";

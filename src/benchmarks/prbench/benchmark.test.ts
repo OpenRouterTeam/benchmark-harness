@@ -20,7 +20,7 @@ import {
 function judgeResult(text: string): ResponsesResult {
   return {
     id: "judge",
-    model: "openai/gpt-5-mini",
+    model: "openai/gpt-6.2-sol",
     status: "completed",
     output: [],
     usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, cost: 0 },
@@ -95,7 +95,7 @@ describe("prbenchScorer", () => {
     };
     const score = await runPromise(
       prbenchScorer(responses, {
-        judgeModel: "openai/gpt-5-mini",
+        judgeModel: "openai/gpt-6.2-sol",
         reasoningEffort: "high",
       })(stateWith("<think>hidden</think>Use SR 11-7."), { text: "" })
     );
@@ -116,7 +116,7 @@ describe("prbenchScorer", () => {
     };
     const score = await runPromise(
       prbenchScorer(responses, {
-        judgeModel: "openai/gpt-5-mini",
+        judgeModel: "openai/gpt-6.2-sol",
         reasoningEffort: "high",
       })(stateWith("x"), { text: "" })
     );

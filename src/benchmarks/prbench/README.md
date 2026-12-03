@@ -12,7 +12,7 @@
 
 - The conversation is replayed as chat messages: every `prompt_i` as a user turn and every `response_i` as an assistant turn, in order. `reference_texts_i` are prepended to `prompt_i` as `Reference Text {n}:\n{text}\n\n`, as upstream does. There is no system prompt, and no temperature is sent unless the run config sets one.
 - `<think>...</think>` blocks are removed from the completion before grading.
-- The grader (`graderModel`, default `openai/gpt-5-mini`, reasoning effort high, no temperature) receives the conversation and one criterion title per call, and returns `{"explanation", "criteria_met"}`. Invalid output is retried up to 3 times, then the sample is skipped. Upstream counts an unparseable grade as not met.
+- The grader (`graderModel`, default `openai/gpt-6.2-sol`, reasoning effort high, no temperature) receives the conversation and one criterion title per call, and returns `{"explanation", "criteria_met"}`. Invalid output is retried up to 3 times, then the sample is skipped. Upstream counts an unparseable grade as not met.
 - Upstream's grader is `openai/o4-mini` at high reasoning effort. It is no longer served on OpenRouter, so scores are not directly comparable with the paper.
 
 ## Scoring
@@ -25,7 +25,7 @@
 
 | option | type | default | description |
 | --- | --- | --- | --- |
-| `graderModel` | string | `openai/gpt-5-mini` | Model that grades responses. |
+| `graderModel` | string | `openai/gpt-6.2-sol` | Model that grades responses. |
 | `subset` | enum | `all` | `all` (finance + legal), `finance`, `legal`, `finance_hard`, `legal_hard`. |
 
 ## Cost
