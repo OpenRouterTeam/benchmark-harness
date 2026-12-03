@@ -11,6 +11,7 @@ import type { ValueOf } from "../internal/guards";
 import { z, zDefaultedText } from "../internal/zod";
 import { SWITCHYARD_MODEL } from "../providers/switchyard-router-plugin";
 import {
+  HEALTHBENCH_META,
   TAU3_BENCH_BANKING_META,
   TAU_BENCH_AIRLINE_META,
 } from "./benchmark-meta";
@@ -117,6 +118,33 @@ export const GpqaBenchmarkConfigSchema = z.object({
 });
 
 export type GpqaBenchmarkConfig = z.infer<typeof GpqaBenchmarkConfigSchema>;
+
+export const HealthBenchOptionsSchema = z.object({
+  graderModel: zDefaultedText(HEALTHBENCH_META.graderModel).describe(
+    "Model that grades each response against every physician rubric item."
+  ),
+});
+
+export const HealthBenchBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("healthbench"),
+  ...ModelBenchmarkBaseSchema.shape,
+  ...HealthBenchOptionsSchema.shape,
+});
+
+export type HealthBenchBenchmarkConfig = z.infer<
+  typeof HealthBenchBenchmarkConfigSchema
+>;
+
+export const HealthBenchMetaEvalOptionsSchema = z.object({});
+
+export const HealthBenchMetaEvalBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("healthbench_meta_eval"),
+  ...ModelBenchmarkBaseSchema.shape,
+});
+
+export type HealthBenchMetaEvalBenchmarkConfig = z.infer<
+  typeof HealthBenchMetaEvalBenchmarkConfigSchema
+>;
 
 export const MmluProOptionsSchema = z.object({});
 
@@ -307,6 +335,8 @@ export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
     DsqaBenchmarkConfigSchema,
     WideSearchBenchmarkConfigSchema,
     VgiBenchmarkConfigSchema,
+    HealthBenchBenchmarkConfigSchema,
+    HealthBenchMetaEvalBenchmarkConfigSchema,
   ]
 );
 
@@ -337,6 +367,8 @@ export const BENCHMARK_OPTIONS_SCHEMAS = {
   search_dsqa: SearchBenchmarkOptionsSchema,
   search_widesearch: SearchBenchmarkOptionsSchema,
   vgi_bench: VgiBenchOptionsSchema,
+  healthbench: HealthBenchOptionsSchema,
+  healthbench_meta_eval: HealthBenchMetaEvalOptionsSchema,
 } as const satisfies Record<ModelBenchmarkId, z.ZodObject<z.ZodRawShape>>;
 
 const KEPLER_BENCHMARK_ID_SET: ReadonlySet<string> = new Set(

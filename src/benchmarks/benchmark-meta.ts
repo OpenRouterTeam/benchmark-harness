@@ -3,6 +3,7 @@ export interface BenchmarkMeta {
   readonly defaultEpochs: number;
   readonly temperature?: number;
   readonly userModel?: string;
+  readonly graderModel?: string;
 }
 
 export const GPQA_META = {
@@ -81,6 +82,19 @@ export const VGI_BENCH_META = {
   defaultEpochs: 1,
 } as const satisfies BenchmarkMeta;
 
+export const HEALTHBENCH_META = {
+  id: "healthbench",
+  defaultEpochs: 1,
+  temperature: 0.5,
+  graderModel: "openai/gpt-4.1",
+} as const satisfies BenchmarkMeta;
+
+export const HEALTHBENCH_META_EVAL_META = {
+  id: "healthbench_meta_eval",
+  defaultEpochs: 1,
+  temperature: 0.5,
+} as const satisfies BenchmarkMeta;
+
 const BENCHMARK_META: Readonly<Record<string, BenchmarkMeta>> = {
   [GPQA_META.id]: GPQA_META,
   [MMLU_PRO_META.id]: MMLU_PRO_META,
@@ -96,6 +110,8 @@ const BENCHMARK_META: Readonly<Record<string, BenchmarkMeta>> = {
   [DSQA_META.id]: DSQA_META,
   [WIDESEARCH_META.id]: WIDESEARCH_META,
   [VGI_BENCH_META.id]: VGI_BENCH_META,
+  [HEALTHBENCH_META.id]: HEALTHBENCH_META,
+  [HEALTHBENCH_META_EVAL_META.id]: HEALTHBENCH_META_EVAL_META,
 };
 
 export function getBenchmarkMeta(id: string): BenchmarkMeta | undefined {

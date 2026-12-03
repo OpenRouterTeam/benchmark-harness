@@ -1,5 +1,7 @@
 import { DRACO_BENCHMARK } from "./draco/benchmark";
 import { GPQA_BENCHMARK } from "./gpqa";
+import { HEALTHBENCH_BENCHMARK } from "./healthbench/benchmark";
+import { HEALTHBENCH_META_EVAL_BENCHMARK } from "./healthbench/meta-eval";
 import { IFSTRUCT_BENCHMARK } from "./ifstruct/benchmark";
 import { MMLU_PRO_BENCHMARK } from "./mmlu-pro";
 import { MMMU_PRO_VISION_BENCHMARK } from "./mmmu-pro-vision";
@@ -16,6 +18,8 @@ import { VGI_BENCH_BENCHMARK } from "./vgi-bench/benchmark";
 
 const BENCHMARKS: Record<string, Benchmark> = {
   [GPQA_BENCHMARK.id]: GPQA_BENCHMARK,
+  [HEALTHBENCH_BENCHMARK.id]: HEALTHBENCH_BENCHMARK,
+  [HEALTHBENCH_META_EVAL_BENCHMARK.id]: HEALTHBENCH_META_EVAL_BENCHMARK,
   [MMLU_PRO_BENCHMARK.id]: MMLU_PRO_BENCHMARK,
   [TAU_BENCH_AIRLINE_BENCHMARK.id]: TAU_BENCH_AIRLINE_BENCHMARK,
   [TAU3_BENCH_BANKING_BENCHMARK.id]: TAU3_BENCH_BANKING_BENCHMARK,

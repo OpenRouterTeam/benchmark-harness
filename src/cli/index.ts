@@ -493,7 +493,9 @@ export function buildBenchmarkConfig(opts: {
     case "search_hle":
     case "search_dsqa":
     case "search_widesearch":
-    case "vgi_bench": {
+    case "vgi_bench":
+    case "healthbench":
+    case "healthbench_meta_eval": {
       return buildSchemaValidatedConfig({
         benchmarkId,
         model: requireModel(benchmarkId, model),
