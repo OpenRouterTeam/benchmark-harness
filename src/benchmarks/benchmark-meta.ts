@@ -92,6 +92,19 @@ export const PRBENCH_META = {
   readonly graderReasoningEffort: "high";
 };
 
+export const PROFBENCH_META = {
+  id: "profbench",
+  defaultEpochs: 4,
+  temperature: 0.6,
+  graderModel: "openai/gpt-oss-120b",
+} as const satisfies BenchmarkMeta;
+
+export const PROFBENCH_JUDGE_META = {
+  id: "profbench_judge",
+  defaultEpochs: 1,
+  temperature: 0.6,
+} as const satisfies BenchmarkMeta;
+
 const BENCHMARK_META: Readonly<Record<string, BenchmarkMeta>> = {
   [GPQA_META.id]: GPQA_META,
   [MMLU_PRO_META.id]: MMLU_PRO_META,
@@ -108,6 +121,8 @@ const BENCHMARK_META: Readonly<Record<string, BenchmarkMeta>> = {
   [WIDESEARCH_META.id]: WIDESEARCH_META,
   [VGI_BENCH_META.id]: VGI_BENCH_META,
   [PRBENCH_META.id]: PRBENCH_META,
+  [PROFBENCH_META.id]: PROFBENCH_META,
+  [PROFBENCH_JUDGE_META.id]: PROFBENCH_JUDGE_META,
 };
 
 export function getBenchmarkMeta(id: string): BenchmarkMeta | undefined {

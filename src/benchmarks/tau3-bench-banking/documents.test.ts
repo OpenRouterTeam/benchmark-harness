@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { provide, runPromise } from "effect/Effect";
 import { make as makeSemaphore } from "effect/Semaphore";
@@ -26,12 +29,28 @@ const FIXTURE_DOC_002 = {
 };
 describe("Banking Documents", () => {
   let originalFetch: typeof global.fetch;
-  beforeEach(() => {
+  let cacheDir: string;
+  const originalCacheEnv = {
+    BENCH_DATASET_CACHE_DIR: process.env.BENCH_DATASET_CACHE_DIR,
+    BENCH_DATASET_CACHE_BACKEND: process.env.BENCH_DATASET_CACHE_BACKEND,
+  };
+  beforeEach(async () => {
     originalFetch = global.fetch;
     seedBankingDocumentsCache([]);
+    cacheDir = await mkdtemp(join(tmpdir(), "banking-docs-cache-"));
+    process.env.BENCH_DATASET_CACHE_DIR = cacheDir;
+    delete process.env.BENCH_DATASET_CACHE_BACKEND;
   });
-  afterEach(() => {
+  afterEach(async () => {
     global.fetch = originalFetch;
+    for (const [name, value] of Object.entries(originalCacheEnv)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+    await rm(cacheDir, { recursive: true, force: true });
   });
   describe("getBankingDocument", () => {
     it("looks up by id from cache", () => {
@@ -87,23 +106,14 @@ describe("Banking Documents", () => {
       const responses = new Map<string, unknown>([
         [
           listingUrl,
-          [
-            {
-              name: "doc_test_001.json",
-              download_url: "https://example.test/doc_test_001.json",
-            },
-            {
-              name: "doc_test_002.json",
-              download_url: "https://example.test/doc_test_002.json",
-            },
-          ],
+          [{ name: "doc_test_001.json" }, { name: "doc_test_002.json" }],
         ],
         [
-          "https://example.test/doc_test_001.json",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/banking_knowledge/documents/doc_test_001.json",
           { id: "doc_test_001", title: "One", content: "First document." },
         ],
         [
-          "https://example.test/doc_test_002.json",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/banking_knowledge/documents/doc_test_002.json",
           { id: "doc_test_002", title: "Two", content: "Second document." },
         ],
       ]);
@@ -135,19 +145,10 @@ describe("Banking Documents", () => {
       const responses = new Map<string, unknown>([
         [
           listingUrl,
-          [
-            {
-              name: "doc_test_001.json",
-              download_url: "https://example.test/doc_test_001.json",
-            },
-            {
-              name: "doc_test_002.json",
-              download_url: "https://example.test/doc_test_002.json",
-            },
-          ],
+          [{ name: "doc_test_001.json" }, { name: "doc_test_002.json" }],
         ],
         [
-          "https://example.test/doc_test_001.json",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/banking_knowledge/documents/doc_test_001.json",
           { id: "doc_test_001", title: "One", content: "First document." },
         ],
       ]);
@@ -165,6 +166,57 @@ describe("Banking Documents", () => {
         "doc_test_001",
         "doc_test_002",
       ]);
+    });
+    it("serves the corpus from the dataset cache without calling GitHub again", async () => {
+      const cacheDir = await mkdtemp(join(tmpdir(), "banking-docs-cache-"));
+      const originalCacheDir = process.env.BENCH_DATASET_CACHE_DIR;
+      process.env.BENCH_DATASET_CACHE_DIR = cacheDir;
+      try {
+        const listingUrl =
+          "https://api.github.com/repos/sierra-research/tau2-bench/contents/data/tau2/domains/banking_knowledge/documents?ref=fc0055dc4e0a316c3f83133267fbd6faaa770992";
+        const responses = new Map<string, unknown>([
+          [listingUrl, [{ name: "doc_test_001.json" }]],
+          [
+            "https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/banking_knowledge/documents/doc_test_001.json",
+            { id: "doc_test_001", title: "One", content: "First document." },
+          ],
+        ]);
+        global.fetch = async (input, init) => {
+          const responseBody = responses.get(new Request(input, init).url);
+          assert(responseBody !== undefined);
+          return Response.json(responseBody);
+        };
+        const semaphore = await runPromise(makeSemaphore(1));
+        await runPromise(
+          ensureAllBankingDocuments(semaphore).pipe(
+            provide(fetchHttpClientLayer)
+          )
+        );
+        seedBankingDocumentsCache([]);
+        const requestedUrls: string[] = [];
+        global.fetch = async (input, init) => {
+          requestedUrls.push(new Request(input, init).url);
+          return new Response("rate limited", { status: 403 });
+        };
+
+        await runPromise(
+          ensureAllBankingDocuments(semaphore).pipe(
+            provide(fetchHttpClientLayer)
+          )
+        );
+
+        expect(requestedUrls).toEqual([]);
+        expect(getAllBankingDocuments().map((document) => document.id)).toEqual(
+          ["doc_test_001"]
+        );
+      } finally {
+        if (originalCacheDir === undefined) {
+          delete process.env.BENCH_DATASET_CACHE_DIR;
+        } else {
+          process.env.BENCH_DATASET_CACHE_DIR = originalCacheDir;
+        }
+        await rm(cacheDir, { recursive: true, force: true });
+      }
     });
   });
 });

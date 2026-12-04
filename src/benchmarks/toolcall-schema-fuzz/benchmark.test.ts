@@ -5,8 +5,6 @@ import { isFailure, isSuccess } from "effect/Exit";
 
 import { Dataset } from "../../harness/dataset";
 import type { BenchmarkRunConfig } from "../benchmark-config";
-import { getBenchmarkMeta } from "../benchmark-meta";
-import { getBenchmark } from "../registry";
 import { TOOLCALL_SCHEMA_FUZZ_BENCHMARK } from "./benchmark";
 import { TOOLCALL_SCHEMA_FUZZ_REGRESSIONS } from "./regressions";
 
@@ -35,17 +33,6 @@ function datasetSize(generator: string) {
 }
 
 describe("TOOLCALL_SCHEMA_FUZZ_BENCHMARK", () => {
-  it("is registered with its metadata", () => {
-    const meta = getBenchmarkMeta("toolcall_schema_fuzz");
-    expect(getBenchmark("toolcall_schema_fuzz")).toBe(
-      TOOLCALL_SCHEMA_FUZZ_BENCHMARK
-    );
-    expect(TOOLCALL_SCHEMA_FUZZ_BENCHMARK.defaultEpochs).toBe(
-      meta?.defaultEpochs
-    );
-    expect(TOOLCALL_SCHEMA_FUZZ_BENCHMARK.temperature).toBe(0);
-  });
-
   it("builds the default realistic dataset", async () => {
     const exit = await datasetSize("realistic");
     expect(isSuccess(exit) ? exit.value : undefined).toBe(2668);

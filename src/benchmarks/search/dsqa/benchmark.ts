@@ -17,7 +17,7 @@ import { makeSearchBenchmarkLayer } from "../core/benchmark";
 import { DEEP_RESEARCH_INSTRUCTIONS } from "../core/prompts";
 import type { SearchSolverOptions } from "../core/solver";
 import { searchSolver } from "../core/solver";
-import { mergeModelUsages } from "../core/usage";
+import { withJudgeOutcome } from "../grading/answer-equivalence-benchmark";
 import { makeDsqaDatasetLayer } from "./dataset";
 import type { DsqaVerdict } from "./grader";
 import { DSQA_JUDGE_CONFIG, DsqaVerdictSchema, dsqaJudgeSpec } from "./grader";
@@ -141,31 +141,10 @@ function judgeStage(
           response: answer,
         })
       );
-      const usage = mergeModelUsages([state.output?.usage, judged.usage]);
-      return {
-        ...state,
-        ...definedValues({
-          output:
-            state.output !== undefined
-              ? {
-                  ...state.output,
-                  ...definedValues({
-                    usage,
-                  }),
-                }
-              : undefined,
-        }),
-        sample: {
-          ...state.sample,
-          metadata: {
-            ...state.sample.metadata,
-            [VERDICT_METADATA_KEY]: judged.verdict,
-            ...definedValues({
-              [VERDICT_ERROR_METADATA_KEY]: judged.parseError,
-            }),
-          },
-        },
-      };
+      return withJudgeOutcome(state, judged.usage, {
+        [VERDICT_METADATA_KEY]: judged.verdict,
+        ...definedValues({ [VERDICT_ERROR_METADATA_KEY]: judged.parseError }),
+      });
     });
 }
 

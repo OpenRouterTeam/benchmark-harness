@@ -140,7 +140,10 @@ export function writeJsonCacheFileAtomic(
 ): boolean {
   try {
     mkdirOwnerOnly(dirname(path));
-    const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+    const tmp = join(
+      dirname(path),
+      `.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+    );
     writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 });
     renameSync(tmp, path);
     return true;

@@ -16,7 +16,7 @@ import {
   isDefinedAndNotNull,
   isRecord,
 } from "../../internal/guards";
-import { parseSchema } from "../../internal/zod";
+import { parseOrThrow } from "../../internal/zod";
 import type { RetryConfig } from "../../runtime/retry";
 import type { BankingData, BankingTable, Tau3Task } from "./types";
 import { BANKING_TABLES, isBankingTableName, Tau3TaskSchema } from "./types";
@@ -174,13 +174,9 @@ export function loadBankingTasks(): Tau3Task[] {
   const validated: Tau3Task[] = [];
   for (let i = 0; i < tasksArray.length; i++) {
     const task = tasksArray[i];
-    const parseResult = parseSchema(Tau3TaskSchema, task);
-    if (Result.isFailure(parseResult)) {
-      throw new Error(
-        `Invalid banking task at index ${i}: ${String(parseResult.failure)}`
-      );
-    }
-    validated.push(parseResult.success);
+    validated.push(
+      parseOrThrow(Tau3TaskSchema, task, `Invalid banking task at index ${i}`)
+    );
   }
   return validated;
 }

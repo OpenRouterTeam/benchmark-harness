@@ -1,6 +1,12 @@
 import { isRecord } from "../../internal/guards";
+import type { JsonSchema } from "../../internal/json-schema";
+import {
+  describeValue,
+  matchesType,
+  schemaAt,
+} from "../../internal/json-schema";
 
-export type JsonSchema = Readonly<Record<string, unknown>>;
+export type { JsonSchema } from "../../internal/json-schema";
 
 export interface SchemaViolation {
   readonly path: string;
@@ -10,53 +16,6 @@ export interface SchemaViolation {
 interface SchemaLocation {
   readonly schema: JsonSchema;
   readonly path: string;
-}
-
-function describeValue(value: unknown): string {
-  if (value === null) {
-    return "null";
-  }
-  if (Array.isArray(value)) {
-    return "array";
-  }
-  if (typeof value === "string") {
-    return `string ${JSON.stringify(value)}`;
-  }
-  return typeof value;
-}
-
-function matchesType(value: unknown, type: unknown): boolean {
-  switch (type) {
-    case "string": {
-      return typeof value === "string";
-    }
-    case "number": {
-      return typeof value === "number" && Number.isFinite(value);
-    }
-    case "integer": {
-      return typeof value === "number" && Number.isInteger(value);
-    }
-    case "boolean": {
-      return typeof value === "boolean";
-    }
-    case "null": {
-      return value === null;
-    }
-    case "array": {
-      return Array.isArray(value);
-    }
-    case "object": {
-      return isRecord(value) && !Array.isArray(value);
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-function schemaAt(schema: JsonSchema, key: string): JsonSchema | undefined {
-  const value = schema[key];
-  return isRecord(value) ? value : undefined;
 }
 
 function boundViolations(

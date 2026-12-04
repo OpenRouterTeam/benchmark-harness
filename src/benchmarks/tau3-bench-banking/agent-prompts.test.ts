@@ -1,10 +1,7 @@
 import { describe, it, expect, beforeEach } from "bun:test";
 import { createHash } from "node:crypto";
 
-import {
-  buildBankingAgentSystemPrompt,
-  DEFAULT_FIRST_AGENT_MESSAGE,
-} from "./agent-prompts";
+import { buildBankingAgentSystemPrompt } from "./agent-prompts";
 import { seedBankingDocumentsCache } from "./documents";
 
 const FIXTURE_DOCS = [
@@ -27,13 +24,6 @@ const FIXTURE_DOCS = [
 describe("Banking Agent Prompts", () => {
   beforeEach(() => {
     seedBankingDocumentsCache(FIXTURE_DOCS);
-  });
-  describe("DEFAULT_FIRST_AGENT_MESSAGE", () => {
-    it("is a greeting string", () => {
-      expect(typeof DEFAULT_FIRST_AGENT_MESSAGE).toBe("string");
-      expect(DEFAULT_FIRST_AGENT_MESSAGE.length).toBeGreaterThan(0);
-      expect(DEFAULT_FIRST_AGENT_MESSAGE).toContain("help");
-    });
   });
   describe("buildBankingAgentSystemPrompt", () => {
     it("builds prompt with single required document", () => {

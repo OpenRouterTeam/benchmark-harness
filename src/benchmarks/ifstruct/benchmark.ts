@@ -9,12 +9,13 @@ import type { GenerateConfig, ModelService } from "../../harness/model";
 import type { SolverService } from "../../harness/solver";
 import { generate } from "../../harness/solver";
 import { definedValues } from "../../internal/guards";
-import { parseSchema, z } from "../../internal/zod";
+import { parseOrThrow, z } from "../../internal/zod";
 import type { RetryConfig } from "../../runtime/retry";
 import type {
   IfStructBenchmarkConfig,
   InferenceOverride,
 } from "../benchmark-config";
+import { inferenceOverrideFrom } from "../benchmark-config";
 import { IFSTRUCT_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
 import type { Benchmark } from "../types";
@@ -48,13 +49,11 @@ export const IFSTRUCT_TEMPERATURE = 0;
 export function ifStructRecordToSample(
   record: Readonly<Record<string, unknown>>
 ): Sample {
-  const parsed = parseSchema(IfStructRecordSchema, record);
-  if (Result.isFailure(parsed)) {
-    throw new TypeError(
-      `ifstruct record failed validation: ${parsed.failure.message}`
-    );
-  }
-  const row = parsed.success;
+  const row = parseOrThrow(
+    IfStructRecordSchema,
+    record,
+    "ifstruct record failed validation"
+  );
   const requirements: IfStructRequirements = {
     jsonSchema: parseJsonSchema(row.json_schema),
     topLevelCount: parseTopLevelCount(row.top_level_count),
@@ -83,13 +82,11 @@ function parseJsonSchema(raw: string): JsonSchemaNode {
       `ifstruct json_schema is not valid JSON: ${String(json.failure)}`
     );
   }
-  const parsed = parseSchema(JsonSchemaNodeSchema, json.success);
-  if (Result.isFailure(parsed)) {
-    throw new TypeError(
-      `ifstruct json_schema failed validation: ${parsed.failure.message}`
-    );
-  }
-  return parsed.success;
+  return parseOrThrow(
+    JsonSchemaNodeSchema,
+    json.success,
+    "ifstruct json_schema failed validation"
+  );
 }
 
 function parseTopLevelCount(raw: string): TopLevelCount {
@@ -103,13 +100,11 @@ function parseTopLevelCount(raw: string): TopLevelCount {
       `ifstruct top_level_count is not valid JSON: ${trimmed}`
     );
   }
-  const parsed = parseSchema(TopLevelCountSchema, json.success);
-  if (Result.isFailure(parsed)) {
-    throw new TypeError(
-      `ifstruct top_level_count failed validation: ${trimmed}`
-    );
-  }
-  return parsed.success;
+  return parseOrThrow(
+    TopLevelCountSchema,
+    json.success,
+    `ifstruct top_level_count failed validation: ${trimmed}`
+  );
 }
 
 export const IFSTRUCT_DATASET = {
@@ -160,23 +155,7 @@ export const IFSTRUCT_BENCHMARK: Benchmark = defineSingleTurnBenchmark({
       model,
       definedValues({
         endpointId: config.endpointId,
-        inference: {
-          temperature: config.temperature,
-          maxTokens: config.maxTokens,
-          reasoningEffort: config.reasoningEffort,
-          timeoutMs: config.timeoutMs,
-          sort: config.sort,
-          providerOnly: config.providerOnly,
-          providerOrder: config.providerOrder,
-          providerIgnore: config.providerIgnore,
-          allowFallbacks: config.allowFallbacks,
-          cloudflareVersion: config.cloudflareVersion,
-          experimentIds: config.experimentIds,
-          costTier: config.costTier,
-          costQualityTradeoff: config.costQualityTradeoff,
-          switchyardAlgorithm: config.switchyardAlgorithm,
-          extraBody: config.extraBody,
-        },
+        inference: inferenceOverrideFrom(config),
       })
     ),
 });

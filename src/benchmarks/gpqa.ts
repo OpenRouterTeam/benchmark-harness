@@ -29,6 +29,7 @@ import type {
   FixedTemperatureInferenceOverride,
   GpqaBenchmarkConfig,
 } from "./benchmark-config";
+import { inferenceOverrideFrom } from "./benchmark-config";
 import { GPQA_META } from "./benchmark-meta";
 import { defineSingleTurnBenchmark } from "./define-single-turn-benchmark";
 import {
@@ -221,22 +222,7 @@ export const GPQA_BENCHMARK: Benchmark = defineSingleTurnBenchmark({
       model,
       definedValues({
         endpointId: config.endpointId,
-        inference: {
-          maxTokens: config.maxTokens,
-          reasoningEffort: config.reasoningEffort,
-          timeoutMs: config.timeoutMs,
-          sort: config.sort,
-          providerOnly: config.providerOnly,
-          providerOrder: config.providerOrder,
-          providerIgnore: config.providerIgnore,
-          allowFallbacks: config.allowFallbacks,
-          cloudflareVersion: config.cloudflareVersion,
-          experimentIds: config.experimentIds,
-          costTier: config.costTier,
-          costQualityTradeoff: config.costQualityTradeoff,
-          switchyardAlgorithm: config.switchyardAlgorithm,
-          extraBody: config.extraBody,
-        },
+        inference: inferenceOverrideFrom(config),
       })
     ),
 });
