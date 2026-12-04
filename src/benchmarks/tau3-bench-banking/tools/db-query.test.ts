@@ -70,7 +70,7 @@ describe("db-query", () => {
         dbName: "users",
         constraints: { status__eq: "active" },
       });
-      expect(results).toHaveLength(1);
+      expect(results.map((row) => row.user_id)).toEqual(["usr1"]);
     });
     it("queries with __ne operator", () => {
       const db = createTestDb();
@@ -127,7 +127,7 @@ describe("db-query", () => {
         dbName: "users",
         constraints: { balance__lte: 2500 },
       });
-      expect(results).toHaveLength(1);
+      expect(results.map((row) => row.user_id)).toEqual(["usr2"]);
     });
     it("queries with __contains on string", () => {
       const db = createTestDb();
@@ -146,16 +146,23 @@ describe("db-query", () => {
         dbName: "users",
         constraints: { email__startswith: "alice" },
       });
-      expect(results).toHaveLength(1);
+      expect(results.map((row) => row.user_id)).toEqual(["usr1"]);
     });
     it("queries with __endswith", () => {
       const db = createTestDb();
+      db.users.data.usr3 = {
+        user_id: "usr3",
+        email: "charlie@example.com.invalid",
+      };
       const results = queryDb({
         db,
         dbName: "users",
         constraints: { email__endswith: "@example.com" },
       });
-      expect(results).toHaveLength(2);
+      expect(results.map((row) => row.user_id).sort()).toEqual([
+        "usr1",
+        "usr2",
+      ]);
     });
     it("queries with __in operator", () => {
       const db = createTestDb();
@@ -174,7 +181,7 @@ describe("db-query", () => {
         dbName: "users",
         constraints: { user_id__nin: ["usr1"] },
       });
-      expect(results).toHaveLength(1);
+      expect(results.map((row) => row.user_id)).toEqual(["usr2"]);
     });
     it("queries with returnIds option", () => {
       const db = createTestDb();
