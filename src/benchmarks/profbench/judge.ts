@@ -6,7 +6,7 @@ import { ScoreValue } from "../../harness/core";
 import type { RunResult } from "../../harness/run";
 import type { ScorerService } from "../../harness/scorer";
 import { generate } from "../../harness/solver";
-import { definedValues } from "../../internal/guards";
+import { definedValues, isRecord } from "../../internal/guards";
 import { parseSchema, z } from "../../internal/zod";
 import type { ProfbenchJudgeBenchmarkConfig } from "../benchmark-config";
 import { inferenceOverrideFrom } from "../benchmark-config";
@@ -34,8 +34,37 @@ const ScoreExplanationSchema = SampleMetadataSchema.extend({
 
 type ScoreExplanation = z.infer<typeof ScoreExplanationSchema>;
 
-export function parseJudgeLabel(completion: string): boolean {
-  return completion.trim().startsWith("Yes");
+const VerdictSchema = z.object({ met: z.boolean() });
+
+export const PROFBENCH_VERDICT_SCHEMA_NAME = "profbench_verdict";
+
+export const PROFBENCH_VERDICT_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: { met: { type: "boolean" } },
+  required: ["met"],
+  additionalProperties: false,
+};
+
+export const PROFBENCH_VERDICT_TEXT_FORMAT = {
+  format: {
+    type: "json_schema",
+    name: PROFBENCH_VERDICT_SCHEMA_NAME,
+    strict: true,
+    schema: PROFBENCH_VERDICT_JSON_SCHEMA,
+  },
+} as const;
+
+export function parseJudgeVerdict(
+  completion: string
+): Result.Result<boolean, string> {
+  const json = Result.try(() => JSON.parse(completion) as unknown);
+  if (Result.isFailure(json)) {
+    return Result.fail("verdict is not JSON");
+  }
+  const verdict = parseSchema(VerdictSchema, json.success);
+  return Result.isFailure(verdict)
+    ? Result.fail("verdict has no boolean met field")
+    : Result.succeed(verdict.success.met);
 }
 
 function skipped(explanation: string): Score {
@@ -51,7 +80,13 @@ export const profbenchJudgeScorer: ScorerService = (state) => {
   if (!state.completed || completion === undefined) {
     return succeed(skipped("model produced no response"));
   }
-  const judgeLabel = parseJudgeLabel(completion);
+  const verdict = parseJudgeVerdict(completion);
+  if (Result.isFailure(verdict)) {
+    return succeed(
+      skipped(`judge returned no valid verdict: ${verdict.failure}`)
+    );
+  }
+  const judgeLabel = verdict.success;
   const explanation: ScoreExplanation = { ...metadata.success, judgeLabel };
   return succeed({
     value:
@@ -147,12 +182,22 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   runLevelScores: (result) => [
     { name: "profbench_judge", metrics: profbenchJudgeMetrics(result) },
   ],
-  makeSolver: (model, config) =>
-    generate(model, {
+  makeSolver: (model, config) => {
+    const inference = inferenceOverrideFrom(config);
+    const callerText = inference.extraBody?.["text"];
+    return generate(model, {
       temperature: PROFBENCH_JUDGE_META.temperature,
-      ...definedValues(inferenceOverrideFrom(config)),
+      ...definedValues(inference),
       ...definedValues({ endpointId: config.endpointId }),
-    }),
+      extraBody: {
+        ...inference.extraBody,
+        text: {
+          ...(isRecord(callerText) ? callerText : {}),
+          ...PROFBENCH_VERDICT_TEXT_FORMAT,
+        },
+      },
+    });
+  },
 });
 
 export const PROFBENCH_JUDGE_BENCHMARK: Benchmark = {

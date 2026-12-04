@@ -19,10 +19,10 @@ Response:
 
 {response}
 
-Evaluate whether the response above satisfies this criterion: {criterion}. Only answer Yes or No.
+Evaluate whether the response above satisfies this criterion: {criterion}. Set met to true if the criterion is satisfied and false if it is not.
 ```
 
-A verdict counts as met only if the trimmed reply starts with `Yes`, as upstream does.
+The grader call requests structured output with the JSON schema `{"met": boolean}`, and the scorer reads that field. Upstream asks for a plain Yes/No reply and checks whether it starts with `Yes`. Judges often reply with markdown such as `**Yes**` or with an empty reply, and the upstream check scores those as No. A reply that is not valid against the schema skips the sample (and, in `profbench`, the report) instead of counting as not met.
 
 ## `profbench_judge`
 

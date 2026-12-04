@@ -98,7 +98,7 @@ export function buildJudgePrompt(
 ): string {
   const prefix = task === undefined ? "" : `Task:\n\n${task}\n\n`;
   const guidance = variant === "verified" ? VERIFIED_GUIDANCE : "";
-  return `${prefix}Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. ${guidance}Only answer Yes or No.`;
+  return `${prefix}Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. ${guidance}Set met to true if the criterion is satisfied and false if it is not.`;
 }
 
 export function profbenchJudgeSamples(
