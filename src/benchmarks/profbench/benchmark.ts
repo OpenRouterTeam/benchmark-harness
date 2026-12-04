@@ -32,13 +32,14 @@ import { inferenceOverrideFrom } from "../benchmark-config";
 import { PROFBENCH_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
 import type { Benchmark, BenchmarkPrimaryScore } from "../types";
-import type { ProfbenchCriterion, ProfbenchGraderPrompt } from "./dataset";
+import type { ProfbenchCriterion } from "./dataset";
 import {
   ProfbenchCriterionSchema,
   buildJudgePrompt,
   makeProfbenchDatasetLayer,
   parseScoreExplanations,
 } from "./dataset";
+import type { ProfbenchGraderPrompt } from "./grader-prompts";
 import { parseJudgeLabel } from "./judge";
 import { mean } from "./metrics";
 

@@ -16,7 +16,7 @@ import {
   TAU_BENCH_AIRLINE_META,
 } from "./benchmark-meta";
 import { DracoPanelConfigSchema } from "./draco/schemas";
-import { PROFBENCH_GRADER_PROMPTS } from "./profbench/dataset";
+import { PROFBENCH_GRADER_PROMPTS } from "./profbench/grader-prompts";
 import { SearchLaneConfigSchema } from "./search/core/config";
 import { BankingRetrievalConfigSchema } from "./tau3-bench-banking/retrieval-config";
 import { ToolCallSchemaFuzzGenerator } from "./toolcall-schema-fuzz/options";

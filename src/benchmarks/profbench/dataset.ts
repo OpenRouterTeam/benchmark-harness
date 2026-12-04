@@ -18,6 +18,7 @@ import { definedValues } from "../../internal/guards";
 import { fetchHttpClientLayer } from "../../internal/http-client";
 import { parseOrThrow, parseSchema, z } from "../../internal/zod";
 import type { RetryConfig } from "../../runtime/retry";
+import type { ProfbenchGraderPrompt } from "./grader-prompts";
 
 export const PROFBENCH_DATASET = "nvidia/ProfBench";
 export const PROFBENCH_TASKS = 40;
@@ -85,9 +86,6 @@ export function profbenchReportSamples(
     },
   ];
 }
-
-export const PROFBENCH_GRADER_PROMPTS = ["upstream", "verified"] as const;
-export type ProfbenchGraderPrompt = (typeof PROFBENCH_GRADER_PROMPTS)[number];
 
 const VERIFIED_GUIDANCE =
   "Avoid two opposite mistakes. First, do not give credit for method alone: if the response's own numbers, its earlier steps or the task show that the result, or an input it depends on, is wrong, or the matching value is contradicted elsewhere in the response, the criterion is not satisfied. Second, do not withhold credit without evidence: if the response does what the criterion asks and nothing shows an error, the criterion is satisfied even if you cannot independently verify every input. Only errors that affect what this criterion checks count; ignore errors elsewhere in the response. Ignore rounding-level numeric differences that do not change the conclusion. Equivalent forms (units, notation, algebraically equivalent expressions) count. ";
