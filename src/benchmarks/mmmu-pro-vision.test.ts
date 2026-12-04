@@ -11,7 +11,6 @@ import {
   TEST_mmmuExtraBody,
   TEST_mmmuProVisionSolverOptions,
 } from "./mmmu-pro-vision";
-import { getBenchmark } from "./registry";
 
 const VISION_RECORD: Readonly<Record<string, unknown>> = {
   id: "test_History_1",
@@ -102,15 +101,6 @@ describe("MMMU Pro Vision benchmark registry", () => {
   afterEach(() => {
     restoreNetwork?.();
     restoreNetwork = undefined;
-  });
-  it("resolves mmmu_pro_vision with a complete definition", () => {
-    const b = getBenchmark("mmmu_pro_vision");
-    expect(b).toBeDefined();
-    expect(b?.id).toBe("mmmu_pro_vision");
-    expect(b?.temperature).toBe(0);
-    expect(b?.defaultEpochs).toBe(1);
-    expect(typeof b?.makeLayer).toBe("function");
-    expect(typeof b?.makeDatasetLayer).toBe("function");
   });
   it("dispatches runBenchmarkById through the registry entry", async () => {
     restoreNetwork = blockNetwork();

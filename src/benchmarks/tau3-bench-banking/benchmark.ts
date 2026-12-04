@@ -22,7 +22,10 @@ import {
   makeResponsesModelLayer,
   ResponsesModel,
 } from "../../providers/responses-model";
-import { Tau3BenchBankingConfigSchema } from "../benchmark-config";
+import {
+  inferenceOverrideFrom,
+  Tau3BenchBankingConfigSchema,
+} from "../benchmark-config";
 import { TAU3_BENCH_BANKING_META } from "../benchmark-meta";
 import type { Benchmark, BenchmarkRunInput } from "../types";
 import { makeBankingDatasetLayer } from "./dataset";
@@ -59,23 +62,7 @@ function makeBankingLayer(
       sessionId: input.sessionId,
       userReasoningEffort: config.userReasoningEffort,
     }),
-    inference: {
-      maxTokens: config.maxTokens,
-      reasoningEffort: config.reasoningEffort,
-      timeoutMs: config.timeoutMs,
-      sort: config.sort,
-      providerOrder: config.providerOrder,
-      providerOnly: config.providerOnly,
-      providerIgnore: config.providerIgnore,
-      allowFallbacks: config.allowFallbacks,
-      cloudflareVersion: config.cloudflareVersion,
-      experimentIds: config.experimentIds,
-      costTier: config.costTier,
-      costQualityTradeoff: config.costQualityTradeoff,
-      pinModel: config.pinModel,
-      switchyardAlgorithm: config.switchyardAlgorithm,
-      extraBody: config.extraBody,
-    },
+    inference: inferenceOverrideFrom(config),
     retrievalConfig: config.retrievalConfig,
   });
   const datasetLayer = makeBankingDatasetLayer(input.datasetRetry);

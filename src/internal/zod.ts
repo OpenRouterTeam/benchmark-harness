@@ -18,6 +18,18 @@ export function parseSchema<Input, Output>(
   return Result.succeed(ret.data);
 }
 
+export function parseOrThrow<Input, Output>(
+  schema: ZodType<Output, Input>,
+  value: unknown,
+  label: string
+): Output {
+  const ret = schema.safeParse(value);
+  if (!ret.success) {
+    throw new TypeError(`${label}: ${firstZodIssueMessage(ret.error)}`);
+  }
+  return ret.data;
+}
+
 export function firstZodIssueMessage(error: ZodError): string {
   const issue = error.issues[0];
   if (!issue) {

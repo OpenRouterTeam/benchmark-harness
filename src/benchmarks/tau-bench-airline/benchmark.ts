@@ -19,7 +19,7 @@ import { Scorer } from "../../harness/scorer";
 import { Solver } from "../../harness/solver";
 import { definedValues } from "../../internal/guards";
 import { layerFail } from "../../internal/layer";
-import { parseSchema } from "../../internal/zod";
+import { parseOrThrow } from "../../internal/zod";
 import { makeOpenRouterModelLayer } from "../../providers/openrouter-model";
 import {
   makeResponsesModelLayer,
@@ -57,13 +57,12 @@ export function airlineRecordToSample(
       `Failed to JSON.parse task_json at index ${index}: ${String(json.failure)}`
     );
   }
-  const parsed = parseSchema(Tau2TaskSchema, json.success);
-  if (Result.isFailure(parsed)) {
-    throw new Error(
-      `Failed to parse tau-bench-verified-airline task at index ${index}: ${parsed.failure.message}`
-    );
-  }
-  const task: Tau2Task = parsed.success;
+  const parsed = parseOrThrow(
+    Tau2TaskSchema,
+    json.success,
+    `Failed to parse tau-bench-verified-airline task at index ${index}`
+  );
+  const task: Tau2Task = parsed;
   return {
     id: `${TAU_BENCH_AIRLINE_ID}-${task.id}`,
     input: renderUserInstructions(task.user_scenario.instructions),

@@ -6,7 +6,7 @@ import { makeHfDatasetLayer } from "../../datasets/huggingface";
 import type { Sample } from "../../harness/core";
 import type { Dataset } from "../../harness/dataset";
 import { definedValues, isRecord } from "../../internal/guards";
-import { parseSchema } from "../../internal/zod";
+import { parseOrThrow } from "../../internal/zod";
 import type { RetryConfig } from "../../runtime/retry";
 import { extractCriteria } from "./criteria";
 import { CriterionSchema, DracoTaskSchema } from "./schemas";
@@ -34,25 +34,20 @@ export function dracoRecordToSample(
   record: Readonly<Record<string, unknown>>,
   index: number
 ): Sample {
-  const taskFields = parseSchema(
+  const taskFields = parseOrThrow(
     DracoTaskSchema.pick({ problem: true, domain: true }),
-    record
+    record,
+    `DRACO row ${index} failed validation`
   );
-  if (Result.isFailure(taskFields)) {
-    throw new Error(
-      `DRACO row ${index} failed validation: ${taskFields.failure.message}`
-    );
-  }
-  const { problem, domain } = taskFields.success;
+  const { problem, domain } = taskFields;
   const id = typeof record["id"] === "string" ? record["id"] : `draco-${index}`;
   const answer = parseAnswer(record["answer"]);
   const criteria = extractCriteria(answer);
-  const validatedCriteria = parseSchema(CriterionSchema.array(), criteria);
-  if (Result.isFailure(validatedCriteria)) {
-    throw new Error(
-      `DRACO row ${index} (id=${id}) produced invalid criteria: ${validatedCriteria.failure.message}`
-    );
-  }
+  const validatedCriteria = parseOrThrow(
+    CriterionSchema.array(),
+    criteria,
+    `DRACO row ${index} (id=${id}) produced invalid criteria`
+  );
   return {
     id,
     input: problem,
@@ -60,7 +55,7 @@ export function dracoRecordToSample(
     metadata: {
       domain,
       index,
-      criteria: validatedCriteria.success,
+      criteria: validatedCriteria,
       rawAnswer: answer,
     },
   };

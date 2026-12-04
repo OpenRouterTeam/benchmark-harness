@@ -14,6 +14,7 @@ import type {
   InferenceOverride,
   MmluProBenchmarkConfig,
 } from "./benchmark-config";
+import { inferenceOverrideFrom } from "./benchmark-config";
 import { MMLU_PRO_META } from "./benchmark-meta";
 import { defineSingleTurnBenchmark } from "./define-single-turn-benchmark";
 import { makeMmluProFewShotDatasetLayer } from "./mmlu-pro-dataset";
@@ -163,23 +164,7 @@ const MMLU_PRO_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
       model,
       definedValues({
         endpointId: config.endpointId,
-        inference: {
-          temperature: config.temperature,
-          maxTokens: config.maxTokens,
-          reasoningEffort: config.reasoningEffort,
-          timeoutMs: config.timeoutMs,
-          sort: config.sort,
-          providerOnly: config.providerOnly,
-          providerOrder: config.providerOrder,
-          providerIgnore: config.providerIgnore,
-          allowFallbacks: config.allowFallbacks,
-          cloudflareVersion: config.cloudflareVersion,
-          experimentIds: config.experimentIds,
-          costTier: config.costTier,
-          costQualityTradeoff: config.costQualityTradeoff,
-          switchyardAlgorithm: config.switchyardAlgorithm,
-          extraBody: config.extraBody,
-        },
+        inference: inferenceOverrideFrom(config),
       })
     ),
 });
