@@ -1,10 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 
+import { SWITCHYARD_ALGORITHMS } from "../harness/constants";
+import { ProviderSort } from "../internal/enums";
 import { assertFailure, assertSuccess } from "../internal/testing";
 import { parseSchema } from "../internal/zod";
 import {
   BenchmarkRunConfigSchema,
+  inferenceOverrideFrom,
+  InferenceOverrideSchema,
   InjectedBenchmarkRunConfigSchema,
   isInjectedBenchmarkConfig,
   isModelBenchmarkConfig,
@@ -180,5 +184,36 @@ describe("benchmark config", () => {
     });
 
     assertFailure(result);
+  });
+});
+
+describe("inferenceOverrideFrom", () => {
+  it("copies every inference override field and nothing else", () => {
+    const config = {
+      model: "openai/gpt-4.1",
+      endpointId: "endpoint",
+      temperature: 0.5,
+      maxTokens: 100,
+      reasoningEffort: "high" as const,
+      costTier: "low" as const,
+      timeoutMs: 1000,
+      sort: ProviderSort.Price,
+      providerOrder: ["a"],
+      providerOnly: ["b"],
+      providerIgnore: ["c"],
+      allowFallbacks: false,
+      cloudflareVersion: "v1",
+      experimentIds: ["exp"],
+      costQualityTradeoff: 3,
+      pinModel: true,
+      switchyardAlgorithm: SWITCHYARD_ALGORITHMS[0],
+      extraBody: { top_k: 1 },
+    };
+    const result = inferenceOverrideFrom(config);
+    expect(Object.keys(result).toSorted()).toEqual(
+      Object.keys(InferenceOverrideSchema.shape).toSorted()
+    );
+    const { model: _model, endpointId: _endpointId, ...expected } = config;
+    expect(result).toEqual(expected);
   });
 });

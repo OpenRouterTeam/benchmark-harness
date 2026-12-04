@@ -84,6 +84,29 @@ export type FixedTemperatureInferenceOverride = Omit<
   "temperature"
 >;
 
+export function inferenceOverrideFrom(
+  config: InferenceOverride
+): InferenceOverride {
+  return {
+    temperature: config.temperature,
+    maxTokens: config.maxTokens,
+    reasoningEffort: config.reasoningEffort,
+    costTier: config.costTier,
+    timeoutMs: config.timeoutMs,
+    sort: config.sort,
+    providerOrder: config.providerOrder,
+    providerOnly: config.providerOnly,
+    providerIgnore: config.providerIgnore,
+    allowFallbacks: config.allowFallbacks,
+    cloudflareVersion: config.cloudflareVersion,
+    experimentIds: config.experimentIds,
+    costQualityTradeoff: config.costQualityTradeoff,
+    pinModel: config.pinModel,
+    switchyardAlgorithm: config.switchyardAlgorithm,
+    extraBody: config.extraBody,
+  };
+}
+
 export const ModelBenchmarkBaseSchema = z.object({
   model: z.string(),
   models: z.array(z.string().min(1)).optional(),

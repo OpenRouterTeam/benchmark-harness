@@ -9,6 +9,7 @@ import { generate } from "../../harness/solver";
 import { definedValues } from "../../internal/guards";
 import { parseSchema, z } from "../../internal/zod";
 import type { ProfbenchJudgeBenchmarkConfig } from "../benchmark-config";
+import { inferenceOverrideFrom } from "../benchmark-config";
 import { PROFBENCH_JUDGE_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
 import type { Benchmark, BenchmarkPrimaryScore } from "../types";
@@ -16,7 +17,6 @@ import {
   PROFBENCH_RESPONSE_MODELS,
   makeProfbenchJudgeDatasetLayer,
 } from "./dataset";
-import { inferenceFromConfig } from "./inference";
 import type { JudgeRating } from "./metrics";
 import { macroF1, meanPredictionError } from "./metrics";
 
@@ -167,7 +167,7 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   makeSolver: (model, config) =>
     generate(model, {
       temperature: PROFBENCH_JUDGE_META.temperature,
-      ...definedValues(inferenceFromConfig(config)),
+      ...definedValues(inferenceOverrideFrom(config)),
       ...definedValues({ endpointId: config.endpointId }),
     }),
 });

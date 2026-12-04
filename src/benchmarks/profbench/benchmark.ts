@@ -28,6 +28,7 @@ import {
 import { withAuxiliaryUsage } from "../../runtime/generation-ids";
 import { withCallCacheSalt } from "../../runtime/response-cache";
 import type { ProfbenchBenchmarkConfig } from "../benchmark-config";
+import { inferenceOverrideFrom } from "../benchmark-config";
 import { PROFBENCH_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
 import type { Benchmark, BenchmarkPrimaryScore } from "../types";
@@ -37,7 +38,6 @@ import {
   buildJudgePrompt,
   makeProfbenchDatasetLayer,
 } from "./dataset";
-import { inferenceFromConfig } from "./inference";
 import { parseJudgeLabel } from "./judge";
 import { mean } from "./metrics";
 
@@ -297,7 +297,7 @@ const PROFBENCH_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   makeSolver: (model, config) =>
     generate(model, {
       temperature: PROFBENCH_META.temperature,
-      ...definedValues(inferenceFromConfig(config)),
+      ...definedValues(inferenceOverrideFrom(config)),
       ...definedValues({ endpointId: config.endpointId }),
     }),
 });
