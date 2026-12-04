@@ -94,12 +94,6 @@ async function readTerminalFixture(): Promise<
   return result.success;
 }
 
-function withoutSdkDroppedFormat(
-  output: Record<string, unknown>[]
-): Record<string, unknown>[] {
-  return output.map(({ format: _format, ...item }) => item);
-}
-
 function readStreamFixture(): Promise<string> {
   return readFile(
     new URL(
@@ -228,7 +222,7 @@ describe("responses-model", () => {
       custom_field: "value",
     });
     expect(exit.value.turn.outputItems).toEqual([
-      ...withoutSdkDroppedFormat(terminal.output),
+      ...terminal.output,
       FUNCTION_CALL_OUTPUT,
     ]);
     expect(exit.value.turn.functionCalls).toEqual([
@@ -885,9 +879,7 @@ describe("responses-model", () => {
       }).pipe(provide(layer.pipe(layerProvide(fetchHttpClientLayer))))
     );
     assertSuccess(exit);
-    expect(exit.value.outputItems).toEqual(
-      withoutSdkDroppedFormat(terminal.output)
-    );
+    expect(exit.value.outputItems).toEqual(terminal.output);
     expect(exit.value.text).toBe("4");
     expect(exit.value.usage).toEqual(usageFromResponses(terminal.usage));
     expect(
