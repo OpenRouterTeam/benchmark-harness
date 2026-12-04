@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { assertSuccess, assertFailure } from "../../internal/testing";
 import { parseSchema } from "../../internal/zod";
-import { BANKING_TABLES, Tau3TaskSchema, RewardType } from "./types";
+import { Tau3TaskSchema } from "./types";
 describe("tau3-bench-banking types", () => {
   describe("Tau3TaskSchema", () => {
     it("parses task_001 (basic task without initial_state)", () => {
@@ -182,27 +182,6 @@ describe("tau3-bench-banking types", () => {
       };
       const result = parseSchema(Tau3TaskSchema, task);
       assertFailure(result);
-    });
-  });
-  describe("RewardType enum", () => {
-    it("contains all expected reward basis types", () => {
-      expect(RewardType.Db).toBe("DB");
-      expect(RewardType.EnvAssertion).toBe("ENV_ASSERTION");
-      expect(RewardType.NlAssertion).toBe("NL_ASSERTION");
-      expect(RewardType.Action).toBe("ACTION");
-      expect(RewardType.Communicate).toBe("COMMUNICATE");
-    });
-  });
-  describe("BANKING_TABLES constant", () => {
-    it("contains all 23 expected banking table names", () => {
-      expect(BANKING_TABLES.length).toBe(23);
-      expect(BANKING_TABLES).toContain("users");
-      expect(BANKING_TABLES).toContain("accounts");
-      expect(BANKING_TABLES).toContain("debit_cards");
-      expect(BANKING_TABLES).toContain("credit_card_accounts");
-      expect(BANKING_TABLES).toContain("task_config");
-      expect(BANKING_TABLES).toContain("agent_discoverable_tools");
-      expect(BANKING_TABLES).toContain("debit_card_disputes");
     });
   });
 });

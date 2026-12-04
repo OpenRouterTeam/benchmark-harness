@@ -14,6 +14,7 @@ import type {
   FixedTemperatureInferenceOverride,
   ToolCallFormatsBenchmarkConfig,
 } from "../benchmark-config";
+import { inferenceOverrideFrom } from "../benchmark-config";
 import { TOOLCALL_FORMATS_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
 import type { Benchmark } from "../types";
@@ -100,23 +101,7 @@ export const TOOLCALL_FORMATS_BENCHMARK: Benchmark = defineSingleTurnBenchmark({
       model,
       definedValues({
         endpointId: config.endpointId,
-        inference: {
-          maxTokens: config.maxTokens,
-          reasoningEffort: config.reasoningEffort,
-          timeoutMs: config.timeoutMs,
-          sort: config.sort,
-          providerOnly: config.providerOnly,
-          providerOrder: config.providerOrder,
-          providerIgnore: config.providerIgnore,
-          allowFallbacks: config.allowFallbacks,
-          cloudflareVersion: config.cloudflareVersion,
-          experimentIds: config.experimentIds,
-          costTier: config.costTier,
-          costQualityTradeoff: config.costQualityTradeoff,
-          pinModel: config.pinModel,
-          switchyardAlgorithm: config.switchyardAlgorithm,
-          extraBody: config.extraBody,
-        },
+        inference: inferenceOverrideFrom(config),
       })
     ),
 });

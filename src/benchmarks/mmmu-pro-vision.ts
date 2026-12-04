@@ -19,6 +19,7 @@ import type {
   GeminiMediaResolution,
   MmmuProVisionBenchmarkConfig,
 } from "./benchmark-config";
+import { inferenceOverrideFrom } from "./benchmark-config";
 import { MMMU_PRO_VISION_META } from "./benchmark-meta";
 import { defineSingleTurnBenchmark } from "./define-single-turn-benchmark";
 import type { MmmuProMediaManifest } from "./mmmu-pro-media-manifest";
@@ -181,23 +182,7 @@ function mmmuProVisionSolverOptions(
   return definedValues({
     endpointId: config.endpointId,
     mediaResolution: config.mediaResolution,
-    inference: {
-      temperature: config.temperature,
-      maxTokens: config.maxTokens,
-      reasoningEffort: config.reasoningEffort,
-      timeoutMs: config.timeoutMs,
-      sort: config.sort,
-      providerOnly: config.providerOnly,
-      providerOrder: config.providerOrder,
-      providerIgnore: config.providerIgnore,
-      allowFallbacks: config.allowFallbacks,
-      cloudflareVersion: config.cloudflareVersion,
-      experimentIds: config.experimentIds,
-      costTier: config.costTier,
-      costQualityTradeoff: config.costQualityTradeoff,
-      switchyardAlgorithm: config.switchyardAlgorithm,
-      extraBody: config.extraBody,
-    },
+    inference: inferenceOverrideFrom(config),
   });
 }
 

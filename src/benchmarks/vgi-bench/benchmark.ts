@@ -17,6 +17,7 @@ import type {
   FixedTemperatureInferenceOverride,
   VgiBenchmarkConfig,
 } from "../benchmark-config";
+import { inferenceOverrideFrom } from "../benchmark-config";
 import { VGI_BENCH_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
 import { mcqScorer } from "../scorers/mcq/scorer";
@@ -331,22 +332,7 @@ const VGI_BENCH_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
       model,
       definedValues({
         endpointId: config.endpointId,
-        inference: {
-          maxTokens: config.maxTokens,
-          reasoningEffort: config.reasoningEffort,
-          timeoutMs: config.timeoutMs,
-          sort: config.sort,
-          providerOnly: config.providerOnly,
-          providerOrder: config.providerOrder,
-          providerIgnore: config.providerIgnore,
-          allowFallbacks: config.allowFallbacks,
-          cloudflareVersion: config.cloudflareVersion,
-          experimentIds: config.experimentIds,
-          costTier: config.costTier,
-          costQualityTradeoff: config.costQualityTradeoff,
-          switchyardAlgorithm: config.switchyardAlgorithm,
-          extraBody: config.extraBody,
-        },
+        inference: inferenceOverrideFrom(config),
       })
     ),
 });

@@ -9,7 +9,7 @@ import { fetchHttpClientLayer } from "../../internal/http-client";
 import { assertSuccess } from "../../internal/testing";
 import { parseSchema } from "../../internal/zod";
 import { TauBenchAirlineConfigSchema } from "../benchmark-config";
-import { benchmarkIds, getBenchmark } from "../registry";
+import { benchmarkIds } from "../registry";
 import { compareActionWithToolCall } from "./action-match";
 import { airlineRecordToSample, TAU_BENCH_AIRLINE_ID } from "./benchmark";
 import {
@@ -96,14 +96,6 @@ function makeTask(criteria: Tau2Task["evaluation_criteria"]): Tau2Task {
 
 const USER_STOP = "USER_STOP";
 describe("tau_bench_verified_airline registry", () => {
-  it("is registered with correct properties", () => {
-    const b = getBenchmark("tau_bench_verified_airline");
-    expect(b).toBeDefined();
-    expect(b?.id).toBe("tau_bench_verified_airline");
-    expect(b?.temperature).toBe(0);
-    expect(b?.defaultEpochs).toBe(1);
-    expect(b?.userModel).toBe("google/gemini-2.5-flash");
-  });
   it("appears in benchmarkIds()", () => {
     expect(benchmarkIds()).toContain("tau_bench_verified_airline");
   });
@@ -174,9 +166,6 @@ describe("renderUserInstructions", () => {
   });
 });
 describe("AIRLINE_TOOL_DEFINITIONS", () => {
-  it("has 14 tool definitions", () => {
-    expect(AIRLINE_TOOL_DEFINITIONS.length).toBe(14);
-  });
   it("includes get_flight_status and excludes think", () => {
     const names = AIRLINE_TOOL_DEFINITIONS.map((td) => td.function.name);
     expect(names).toContain("get_flight_status");

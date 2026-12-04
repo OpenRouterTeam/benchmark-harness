@@ -2,7 +2,12 @@ import type { Effect } from "effect/Effect";
 import { flatMap, gen, succeed } from "effect/Effect";
 import * as Result from "effect/Result";
 
-import type { Score, Target, TaskState } from "../../../harness/core";
+import type {
+  ModelUsage,
+  Score,
+  Target,
+  TaskState,
+} from "../../../harness/core";
 import { ScoreValue } from "../../../harness/core";
 import type { RunResult } from "../../../harness/run";
 import type { SolverService } from "../../../harness/solver";
@@ -42,29 +47,31 @@ function judgeStage(
           correctAnswer: state.sample.target.text,
         })
       );
-      const usage = mergeModelUsages([state.output?.usage, judged.usage]);
-      return {
-        ...state,
-        ...definedValues({
-          output:
-            state.output !== undefined
-              ? {
-                  ...state.output,
-                  ...definedValues({
-                    usage,
-                  }),
-                }
-              : undefined,
-        }),
-        sample: {
-          ...state.sample,
-          metadata: {
-            ...state.sample.metadata,
-            [VERDICT_METADATA_KEY]: judged.verdict,
-          },
-        },
-      };
+      return withJudgeOutcome(state, judged.usage, {
+        [VERDICT_METADATA_KEY]: judged.verdict,
+      });
     });
+}
+
+export function withJudgeOutcome(
+  state: TaskState,
+  judgeUsage: ModelUsage | undefined,
+  metadata: Readonly<Record<string, unknown>>
+): TaskState {
+  const usage = mergeModelUsages([state.output?.usage, judgeUsage]);
+  return {
+    ...state,
+    ...definedValues({
+      output:
+        state.output !== undefined
+          ? { ...state.output, ...definedValues({ usage }) }
+          : undefined,
+    }),
+    sample: {
+      ...state.sample,
+      metadata: { ...state.sample.metadata, ...metadata },
+    },
+  };
 }
 
 export function makeAnswerEquivalenceSolver(

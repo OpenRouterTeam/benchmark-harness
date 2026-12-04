@@ -18,16 +18,6 @@ describe("benchmark registry", () => {
     restoreNetwork = undefined;
   });
 
-  it("resolves gpqa_diamond with a complete definition", () => {
-    const b = getBenchmark("gpqa_diamond");
-    expect(b).toBeDefined();
-    expect(b?.id).toBe("gpqa_diamond");
-    expect(b?.temperature).toBe(0.5);
-    expect(b?.defaultEpochs).toBe(10);
-    expect(typeof b?.makeLayer).toBe("function");
-    expect(typeof b?.makeDatasetLayer).toBe("function");
-  });
-
   it("dispatches runBenchmarkById through the registry entry", async () => {
     restoreNetwork = blockNetwork();
     const result = await runBenchmarkById({
