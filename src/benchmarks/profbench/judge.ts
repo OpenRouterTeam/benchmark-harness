@@ -16,6 +16,7 @@ import type { Benchmark, BenchmarkPrimaryScore } from "../types";
 import {
   PROFBENCH_RESPONSE_MODELS,
   makeProfbenchJudgeDatasetLayer,
+  parseScoreExplanations,
 } from "./dataset";
 import type { JudgeRating } from "./metrics";
 import { macroF1, meanPredictionError } from "./metrics";
@@ -62,24 +63,6 @@ export const profbenchJudgeScorer: ScorerService = (state) => {
   });
 };
 
-function explanations(result: RunResult): readonly ScoreExplanation[] {
-  const out: ScoreExplanation[] = [];
-  for (const ss of result.sampleScores) {
-    if (ss.score.value === ScoreValue.Skipped) {
-      continue;
-    }
-    const json = Result.try((): unknown => JSON.parse(ss.score.explanation));
-    if (Result.isFailure(json)) {
-      continue;
-    }
-    const parsed = parseSchema(ScoreExplanationSchema, json.success);
-    if (Result.isSuccess(parsed)) {
-      out.push(parsed.success);
-    }
-  }
-  return out;
-}
-
 const toRating = (e: ScoreExplanation): JudgeRating => ({
   pred: e.judgeLabel,
   human: e.humanLabel,
@@ -88,7 +71,7 @@ const toRating = (e: ScoreExplanation): JudgeRating => ({
 export function profbenchJudgeMetrics(
   result: RunResult
 ): Record<string, { readonly value: number }> {
-  const all = explanations(result);
+  const all = parseScoreExplanations(result, ScoreExplanationSchema);
   const metrics: Record<string, { readonly value: number }> = {};
   if (all.length === 0) {
     return metrics;

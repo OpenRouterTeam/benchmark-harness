@@ -2,6 +2,7 @@ import { gen, succeed } from "effect/Effect";
 import { HttpClient } from "effect/http";
 import type { Layer } from "effect/Layer";
 import { effect, provide } from "effect/Layer";
+import * as Result from "effect/Result";
 import type { Stream } from "effect/Stream";
 import { drop, flatMap, fromIterable, take } from "effect/Stream";
 
@@ -9,11 +10,13 @@ import { resolveCacheStore } from "../../datasets/cache-store";
 import type { HfDatasetConfig } from "../../datasets/huggingface";
 import { makeHfPageFetcher, paginateHfRows } from "../../datasets/huggingface";
 import type { DatasetError, Sample } from "../../harness/core";
+import { ScoreValue } from "../../harness/core";
 import type { DatasetStreamOptions } from "../../harness/dataset";
 import { Dataset } from "../../harness/dataset";
+import type { RunResult } from "../../harness/run";
 import { definedValues } from "../../internal/guards";
 import { fetchHttpClientLayer } from "../../internal/http-client";
-import { parseOrThrow, z } from "../../internal/zod";
+import { parseOrThrow, parseSchema, z } from "../../internal/zod";
 import type { RetryConfig } from "../../runtime/retry";
 
 export const PROFBENCH_DATASET = "nvidia/ProfBench";
@@ -191,4 +194,25 @@ export function makeProfbenchJudgeDatasetLayer(
     PROFBENCH_JUDGE_SAMPLES,
     retryConfig
   );
+}
+
+export function parseScoreExplanations<T>(
+  result: RunResult,
+  schema: z.ZodType<T>
+): readonly T[] {
+  const out: T[] = [];
+  for (const ss of result.sampleScores) {
+    if (ss.score.value === ScoreValue.Skipped) {
+      continue;
+    }
+    const json = Result.try((): unknown => JSON.parse(ss.score.explanation));
+    if (Result.isFailure(json)) {
+      continue;
+    }
+    const parsed = parseSchema(schema, json.success);
+    if (Result.isSuccess(parsed)) {
+      out.push(parsed.success);
+    }
+  }
+  return out;
 }
