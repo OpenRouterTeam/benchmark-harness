@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { runPromise, succeed } from "effect/Effect";
+import * as Result from "effect/Result";
 
 import { ScoreValue } from "../../harness/core";
 import type { TaskState } from "../../harness/core";
@@ -18,10 +19,13 @@ import {
 } from "./benchmark";
 import {
   PROFBENCH_JUDGE_BENCHMARK,
-  parseJudgeLabel,
+  parseJudgeVerdict,
   profbenchJudgeScorer,
 } from "./judge";
 import { macroF1 } from "./metrics";
+
+const YES = '{"met":true}';
+const NO = '{"met":false}';
 
 function judgeResult(text: string): ResponsesResult {
   return {
@@ -79,10 +83,12 @@ describe("profbench scoring", () => {
     );
   });
 
-  it("treats anything but a leading Yes as not met", () => {
-    expect(parseJudgeLabel(" Yes.")).toBe(true);
-    expect(parseJudgeLabel("yes")).toBe(false);
-    expect(parseJudgeLabel("No")).toBe(false);
+  it("reads the met field and rejects free-text verdicts", () => {
+    expect(parseJudgeVerdict('{"met":true}')).toEqual(Result.succeed(true));
+    expect(parseJudgeVerdict('{"met":false}')).toEqual(Result.succeed(false));
+    expect(Result.isFailure(parseJudgeVerdict("**Yes**"))).toBe(true);
+    expect(Result.isFailure(parseJudgeVerdict(""))).toBe(true);
+    expect(Result.isFailure(parseJudgeVerdict('{"met":"yes"}'))).toBe(true);
   });
 
   it("grades each criterion and reports domain and type scores", async () => {
@@ -91,7 +97,7 @@ describe("profbench scoring", () => {
       send: (body) => {
         sent.push(body);
         return succeed(
-          judgeResult(JSON.stringify(body.input).includes("DCF") ? "Yes" : "No")
+          judgeResult(JSON.stringify(body.input).includes("DCF") ? YES : NO)
         );
       },
     };
@@ -128,7 +134,7 @@ describe("profbench verified grader prompt", () => {
     const responses: ResponsesService = {
       send: (body) => {
         sent.push(body);
-        return succeed(judgeResult("Yes"));
+        return succeed(judgeResult(YES));
       },
     };
     await runPromise(
@@ -148,6 +154,10 @@ describe("profbench verified grader prompt", () => {
     expect(JSON.stringify(sent[0]?.input)).toContain(
       "Avoid two opposite mistakes"
     );
+    expect(sent[0]?.text?.format).toMatchObject({
+      type: "json_schema",
+      name: "profbench_verdict",
+    });
   });
 });
 
@@ -164,6 +174,21 @@ describe("profbench_judge", () => {
     expect(macroF1([{ pred: false, human: false }])).toBe(1);
   });
 
+  it("skips a sample whose reply is not a structured verdict", async () => {
+    const score = await runPromise(
+      profbenchJudgeScorer(
+        state("**Yes**", {
+          domain: "Finance MBA",
+          responseModel: "o3",
+          types: ["Reasoning"],
+          humanLabel: true,
+        }),
+        { text: "" }
+      )
+    );
+    expect(score.value).toBe(ScoreValue.Skipped);
+  });
+
   it("scores agreement and subtracts the bias index", async () => {
     const meta = (responseModel: string, humanLabel: boolean) => ({
       domain: "Finance MBA",
@@ -172,9 +197,9 @@ describe("profbench_judge", () => {
       humanLabel,
     });
     const cases = [
-      ["Yes", meta("o3", true)],
-      ["Yes", meta("grok4", false)],
-      ["No", meta("r1-0528", false)],
+      [YES, meta("o3", true)],
+      [YES, meta("grok4", false)],
+      [NO, meta("r1-0528", false)],
     ] as const;
     const scores = await Promise.all(
       cases.map(([completion, metadata]) =>

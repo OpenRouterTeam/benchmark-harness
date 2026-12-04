@@ -40,7 +40,11 @@ import {
   parseScoreExplanations,
 } from "./dataset";
 import type { ProfbenchGraderPrompt } from "./grader-prompts";
-import { parseJudgeLabel } from "./judge";
+import {
+  PROFBENCH_VERDICT_JSON_SCHEMA,
+  PROFBENCH_VERDICT_SCHEMA_NAME,
+  parseJudgeVerdict,
+} from "./judge";
 import { mean } from "./metrics";
 
 const GRADER_CONCURRENCY = 8;
@@ -112,8 +116,9 @@ function gradeCriterion(
           undefined,
           graderPrompt
         ),
-        schemaName: "profbench_criterion",
-        parseVerdict: (text) => Result.succeed(parseJudgeLabel(text)),
+        schemaName: PROFBENCH_VERDICT_SCHEMA_NAME,
+        jsonSchema: PROFBENCH_VERDICT_JSON_SCHEMA,
+        parseVerdict: parseJudgeVerdict,
       }).pipe(map((r) => r.verdict))
     )
   );
