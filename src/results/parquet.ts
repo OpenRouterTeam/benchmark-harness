@@ -17,12 +17,7 @@ import type { AggregateMetrics, SampleScore } from "../harness/metric";
 import { aggregateScores } from "../harness/metric";
 import type { RunResult } from "../harness/run";
 import { definedValues } from "../internal/guards";
-import {
-  firstZodIssueMessage,
-  parseOrThrow,
-  parseSchema,
-  z,
-} from "../internal/zod";
+import { parseOrThrow, parseSchema, z } from "../internal/zod";
 import {
   citationToPojo,
   contentPartToPojo,
