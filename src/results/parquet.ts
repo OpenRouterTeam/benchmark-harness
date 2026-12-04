@@ -159,6 +159,9 @@ export interface MergeResultFilesInput {
   readonly meta: ResultRowsParquetMeta;
   readonly writer: Writer;
   readonly runLevelScores?: (result: RunResult) => readonly ExtraScore[];
+  readonly primaryScore?: (
+    result: RunResult
+  ) => BenchmarkPrimaryScore | undefined;
 }
 
 export interface MergedResultFiles {
@@ -217,17 +220,22 @@ export async function mergeResultFilesToParquet(
 ): Promise<MergedResultFiles> {
   const { files, meta, writer } = input;
   const createdAt = meta.createdAt ?? formatIso(nowUnsafe());
-  const scan = await scanResultFiles(
+  const fileScan = await scanResultFiles(
     files,
-    input.runLevelScores === undefined
+    input.runLevelScores === undefined && input.primaryScore === undefined
       ? rowsToSampleScores
       : rowsToScoredSamples
   );
-  const extraScores = input.runLevelScores?.({
-    metrics: aggregateScores(scan.sampleScores),
-    usage: scan.usage,
-    sampleScores: scan.sampleScores,
-  });
+  const mergedResult: RunResult = {
+    metrics: aggregateScores(fileScan.sampleScores),
+    usage: fileScan.usage,
+    sampleScores: fileScan.sampleScores,
+  };
+  const scan: ResultFilesScan =
+    input.primaryScore === undefined
+      ? fileScan
+      : { ...fileScan, primaryScore: input.primaryScore(mergedResult) };
+  const extraScores = input.runLevelScores?.(mergedResult);
   const runColumns = mergedRunColumns(scan, {
     ...meta,
     createdAt,
