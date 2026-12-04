@@ -17,7 +17,7 @@ import type { AggregateMetrics, SampleScore } from "../harness/metric";
 import { aggregateScores } from "../harness/metric";
 import type { RunResult } from "../harness/run";
 import { definedValues } from "../internal/guards";
-import { firstZodIssueMessage, parseSchema, z } from "../internal/zod";
+import { parseOrThrow, parseSchema, z } from "../internal/zod";
 import {
   citationToPojo,
   contentPartToPojo,
@@ -631,13 +631,11 @@ export function readResultRows(
   file: AsyncBuffer
 ): Promise<readonly BenchmarkResultRow[]> {
   return parquetReadObjects({ file }).then((decoded) => {
-    const result = parseSchema(z.array(BenchmarkResultRowSchema), decoded);
-    if (Result.isFailure(result)) {
-      throw new Error(
-        `Invalid benchmark result row: ${firstZodIssueMessage(result.failure)}`
-      );
-    }
-    return result.success;
+    return parseOrThrow(
+      z.array(BenchmarkResultRowSchema),
+      decoded,
+      "Invalid benchmark result row"
+    );
   });
 }
 
@@ -739,13 +737,7 @@ function parseJsonColumn<T>(
   if (raw === null || raw === undefined) {
     return undefined;
   }
-  const parsed = parseSchema(schema, JSON.parse(raw));
-  if (Result.isFailure(parsed)) {
-    throw new Error(
-      `Invalid result column: ${firstZodIssueMessage(parsed.failure)}`
-    );
-  }
-  return parsed.success;
+  return parseOrThrow(schema, JSON.parse(raw), "Invalid result column");
 }
 
 function extraScoresToJson(

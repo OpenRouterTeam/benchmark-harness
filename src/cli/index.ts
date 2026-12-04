@@ -29,7 +29,7 @@ import { makeProgressReporter } from "../harness/progress";
 import { runHarnessPromise } from "../internal/effect-logger";
 import { optionalEnv } from "../internal/env-config";
 import { definedValues, isMember } from "../internal/guards";
-import { parseSchema } from "../internal/zod";
+import { parseOrThrow } from "../internal/zod";
 import { makeLocalResultStore } from "../results/result-store";
 import { datasetSizeById, runBenchmarkById } from "../runner/run-by-id";
 
@@ -399,11 +399,11 @@ function buildSchemaValidatedConfig(opts: {
       }
     }
   }
-  const parsed = parseSchema(BenchmarkRunConfigSchema, merged);
-  if (Result.isFailure(parsed)) {
-    throw new Error(`Invalid ${benchmarkId} config: ${parsed.failure.message}`);
-  }
-  return parsed.success;
+  return parseOrThrow(
+    BenchmarkRunConfigSchema,
+    merged,
+    `Invalid ${benchmarkId} config`
+  );
 }
 
 function parseSolverConfig(raw: string): unknown {
@@ -461,13 +461,14 @@ export function buildBenchmarkConfig(opts: {
       });
     }
     case "draco": {
-      const panel = parseSchema(DracoPanelConfigSchema, panelConfig);
-      if (Result.isFailure(panel)) {
-        throw new Error(`Invalid DRACO panel config: ${panel.failure.message}`);
-      }
+      const panel = parseOrThrow(
+        DracoPanelConfigSchema,
+        panelConfig,
+        "Invalid DRACO panel config"
+      );
       return {
         benchmarkId: "draco",
-        panelConfig: panel.success,
+        panelConfig: panel,
         ...definedValues({
           artifactDir,
         }),
@@ -493,7 +494,9 @@ export function buildBenchmarkConfig(opts: {
     case "search_hle":
     case "search_dsqa":
     case "search_widesearch":
-    case "vgi_bench": {
+    case "vgi_bench":
+    case "profbench":
+    case "profbench_judge": {
       return buildSchemaValidatedConfig({
         benchmarkId,
         model: requireModel(benchmarkId, model),
