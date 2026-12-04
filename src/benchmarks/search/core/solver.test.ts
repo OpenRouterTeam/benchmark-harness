@@ -473,11 +473,11 @@ describe("searchSolver", () => {
     });
   });
   it("sends no extra body when the model is not switchyard", async () => {
-    let sentOptions: ResponsesSendOptions | undefined;
+    const requests: ResponsesSendOptions[] = [];
     const solver = searchSolver(
       {
         send: (_body, options) => {
-          sentOptions = options;
+          requests.push(options);
           return effectSucceed(fixtureResult({ text: "x" }));
         },
       },
@@ -491,7 +491,8 @@ describe("searchSolver", () => {
     await runSolver(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
     );
-    expect(sentOptions?.extraBody).toBeUndefined();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.extraBody).toBeUndefined();
   });
   it("trims whitespace from the answer", async () => {
     const solver = searchSolver(
