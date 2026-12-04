@@ -18,7 +18,7 @@ import {
 } from "./benchmark-meta";
 import { DracoPanelConfigSchema } from "./draco/schemas";
 import { PRBENCH_SUBSETS } from "./prbench/dataset";
-import { PROFBENCH_GRADER_PROMPTS } from "./profbench/dataset";
+import { PROFBENCH_GRADER_PROMPTS } from "./profbench/grader-prompts";
 import { SearchLaneConfigSchema } from "./search/core/config";
 import { BankingRetrievalConfigSchema } from "./tau3-bench-banking/retrieval-config";
 import { ToolCallSchemaFuzzGenerator } from "./toolcall-schema-fuzz/options";
