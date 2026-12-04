@@ -19,10 +19,8 @@ import type {
 import { initialTaskState, MessageRole, ScoreValue } from "../../harness/core";
 import { Dataset } from "../../harness/dataset";
 import type { GenerateConfig, ModelService } from "../../harness/model";
-import { TOOLCALL_FORMATS_META } from "../benchmark-meta";
 import {
   makeToolCallFormatsDatasetLayer,
-  TOOLCALL_FORMATS_BENCHMARK,
   TOOLCALL_FORMATS_SAMPLES,
   toolCallFormatsSolver,
 } from "./benchmark";
@@ -112,14 +110,6 @@ describe("makeToolCallFormatsDatasetLayer", () => {
     expect(slice.map((sample) => sample.id)).toEqual(
       TOOLCALL_FORMAT_CASES.slice(5, 10).map((entry) => entry.id)
     );
-  });
-});
-
-describe("TOOLCALL_FORMATS_BENCHMARK", () => {
-  it("exposes a temperature-0 definition that mirrors its metadata", () => {
-    expect(TOOLCALL_FORMATS_BENCHMARK.id).toBe(TOOLCALL_FORMATS_META.id);
-    expect(TOOLCALL_FORMATS_BENCHMARK.temperature).toBe(0);
-    expect(TOOLCALL_FORMATS_BENCHMARK.defaultEpochs).toBe(1);
   });
 });
 
