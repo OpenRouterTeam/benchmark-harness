@@ -159,7 +159,6 @@ export interface MergeResultFilesInput {
   readonly meta: ResultRowsParquetMeta;
   readonly writer: Writer;
   readonly runLevelScores?: (result: RunResult) => readonly ExtraScore[];
-  /** Recomputes the headline over every merged sample instead of averaging per-file primary scores. */
   readonly primaryScore?: (
     result: RunResult
   ) => BenchmarkPrimaryScore | undefined;
