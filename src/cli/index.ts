@@ -495,6 +495,7 @@ export function buildBenchmarkConfig(opts: {
     case "search_dsqa":
     case "search_widesearch":
     case "vgi_bench":
+    case "prbench":
     case "profbench":
     case "profbench_judge": {
       return buildSchemaValidatedConfig({

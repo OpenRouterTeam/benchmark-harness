@@ -3,6 +3,7 @@ import { GPQA_BENCHMARK } from "./gpqa";
 import { IFSTRUCT_BENCHMARK } from "./ifstruct/benchmark";
 import { MMLU_PRO_BENCHMARK } from "./mmlu-pro";
 import { MMMU_PRO_VISION_BENCHMARK } from "./mmmu-pro-vision";
+import { PRBENCH_BENCHMARK } from "./prbench/benchmark";
 import { PROFBENCH_BENCHMARK } from "./profbench/benchmark";
 import { PROFBENCH_JUDGE_BENCHMARK } from "./profbench/judge";
 import { BROWSECOMP_BENCHMARK } from "./search/browsecomp/benchmark";
@@ -31,6 +32,7 @@ const BENCHMARKS: Record<string, Benchmark> = {
   [DSQA_BENCHMARK.id]: DSQA_BENCHMARK,
   [WIDESEARCH_BENCHMARK.id]: WIDESEARCH_BENCHMARK,
   [VGI_BENCH_BENCHMARK.id]: VGI_BENCH_BENCHMARK,
+  [PRBENCH_BENCHMARK.id]: PRBENCH_BENCHMARK,
   [PROFBENCH_BENCHMARK.id]: PROFBENCH_BENCHMARK,
   [PROFBENCH_JUDGE_BENCHMARK.id]: PROFBENCH_JUDGE_BENCHMARK,
 };

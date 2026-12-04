@@ -82,6 +82,16 @@ export const VGI_BENCH_META = {
   defaultEpochs: 1,
 } as const satisfies BenchmarkMeta;
 
+export const PRBENCH_META = {
+  id: "prbench",
+  defaultEpochs: 1,
+  temperature: 1,
+  graderModel: "openai/gpt-6.2-sol",
+  graderReasoningEffort: "high",
+} as const satisfies BenchmarkMeta & {
+  readonly graderReasoningEffort: "high";
+};
+
 export const PROFBENCH_META = {
   id: "profbench",
   defaultEpochs: 4,
@@ -110,6 +120,7 @@ const BENCHMARK_META: Readonly<Record<string, BenchmarkMeta>> = {
   [DSQA_META.id]: DSQA_META,
   [WIDESEARCH_META.id]: WIDESEARCH_META,
   [VGI_BENCH_META.id]: VGI_BENCH_META,
+  [PRBENCH_META.id]: PRBENCH_META,
   [PROFBENCH_META.id]: PROFBENCH_META,
   [PROFBENCH_JUDGE_META.id]: PROFBENCH_JUDGE_META,
 };

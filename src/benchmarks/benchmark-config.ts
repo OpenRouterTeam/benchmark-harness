@@ -11,11 +11,13 @@ import type { ValueOf } from "../internal/guards";
 import { z, zDefaultedText } from "../internal/zod";
 import { SWITCHYARD_MODEL } from "../providers/switchyard-router-plugin";
 import {
+  PRBENCH_META,
   PROFBENCH_META,
   TAU3_BENCH_BANKING_META,
   TAU_BENCH_AIRLINE_META,
 } from "./benchmark-meta";
 import { DracoPanelConfigSchema } from "./draco/schemas";
+import { PRBENCH_SUBSETS } from "./prbench/dataset";
 import { PROFBENCH_GRADER_PROMPTS } from "./profbench/grader-prompts";
 import { SearchLaneConfigSchema } from "./search/core/config";
 import { BankingRetrievalConfigSchema } from "./tau3-bench-banking/retrieval-config";
@@ -309,6 +311,28 @@ export const VgiBenchmarkConfigSchema = z.object({
 
 export type VgiBenchmarkConfig = z.infer<typeof VgiBenchmarkConfigSchema>;
 
+export const PrbenchOptionsSchema = z.object({
+  graderModel: zDefaultedText(PRBENCH_META.graderModel).describe(
+    "Model that grades each response against every expert rubric criterion."
+  ),
+  subset: z
+    .enum(PRBENCH_SUBSETS)
+    .default("all")
+    .describe(
+      "Dataset split to run: all (finance + legal), finance, legal, finance_hard or legal_hard."
+    ),
+});
+
+export const PrbenchBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("prbench"),
+  ...ModelBenchmarkBaseSchema.shape,
+  ...PrbenchOptionsSchema.shape,
+});
+
+export type PrbenchBenchmarkConfig = z.infer<
+  typeof PrbenchBenchmarkConfigSchema
+>;
+
 export const ProfbenchOptionsSchema = z.object({
   graderModel: zDefaultedText(PROFBENCH_META.graderModel).describe(
     "Model that grades each report against every expert rubric criterion."
@@ -379,6 +403,7 @@ export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
     DsqaBenchmarkConfigSchema,
     WideSearchBenchmarkConfigSchema,
     VgiBenchmarkConfigSchema,
+    PrbenchBenchmarkConfigSchema,
     ProfbenchBenchmarkConfigSchema,
     ProfbenchJudgeBenchmarkConfigSchema,
   ]
@@ -411,6 +436,7 @@ export const BENCHMARK_OPTIONS_SCHEMAS = {
   search_dsqa: SearchBenchmarkOptionsSchema,
   search_widesearch: SearchBenchmarkOptionsSchema,
   vgi_bench: VgiBenchOptionsSchema,
+  prbench: PrbenchOptionsSchema,
   profbench: ProfbenchOptionsSchema,
   profbench_judge: ProfbenchJudgeOptionsSchema,
 } as const satisfies Record<ModelBenchmarkId, z.ZodObject<z.ZodRawShape>>;
