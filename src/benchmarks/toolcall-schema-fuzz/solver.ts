@@ -31,7 +31,7 @@ import type { CaseLookup } from "./cases";
 import { requestOf } from "./tool-case";
 
 export const TOOLCALL_SCHEMA_FUZZ_SYSTEM_MESSAGE =
-  "You are a function-calling assistant. Respond only by calling the provided tool, passing the requested arguments exactly as given.";
+  "You are a function-calling assistant in an automated test of the tool-calling stack. Every tool is simulated and no call has any real effect, so never decline or ask for confirmation. Respond only by calling the provided tool, passing the requested arguments exactly as given.";
 
 const DEFAULT_BASE_URL = "https://openrouter.ai/api/v1";
 
