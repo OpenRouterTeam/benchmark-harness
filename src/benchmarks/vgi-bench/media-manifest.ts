@@ -1,6 +1,4 @@
-import * as Result from "effect/Result";
-
-import { firstZodIssueMessage, parseSchema, z } from "../../internal/zod";
+import { parseOrThrow, z } from "../../internal/zod";
 import manifestJson from "./vgi-bench-media-manifest.json";
 
 const ManifestVideoSchema = z.object({
@@ -21,13 +19,12 @@ export interface VgiBenchMediaManifest {
 }
 
 export function buildMediaManifest(raw: unknown): VgiBenchMediaManifest {
-  const parsed = parseSchema(ManifestSchema, raw);
-  if (Result.isFailure(parsed)) {
-    throw new TypeError(
-      `vgi-bench media manifest is invalid: ${firstZodIssueMessage(parsed.failure)}`
-    );
-  }
-  const { revision, manifestHash, videos } = parsed.success;
+  const parsed = parseOrThrow(
+    ManifestSchema,
+    raw,
+    "vgi-bench media manifest is invalid"
+  );
+  const { revision, manifestHash, videos } = parsed;
   const urlByVideoId = new Map<string, string>();
   for (const video of videos) {
     if (urlByVideoId.has(video.videoId)) {

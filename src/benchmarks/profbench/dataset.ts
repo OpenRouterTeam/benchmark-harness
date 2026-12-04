@@ -13,7 +13,7 @@ import type { DatasetStreamOptions } from "../../harness/dataset";
 import { Dataset } from "../../harness/dataset";
 import { definedValues } from "../../internal/guards";
 import { fetchHttpClientLayer } from "../../internal/http-client";
-import { parseSchema, z } from "../../internal/zod";
+import { parseOrThrow, z } from "../../internal/zod";
 import type { RetryConfig } from "../../runtime/retry";
 
 export const PROFBENCH_DATASET = "nvidia/ProfBench";
@@ -58,11 +58,7 @@ export type ProfbenchCriterion = z.infer<typeof ProfbenchCriterionSchema>;
 function parseRecord(
   record: Readonly<Record<string, unknown>>
 ): z.infer<typeof RecordSchema> {
-  const parsed = parseSchema(RecordSchema, record);
-  if (parsed._tag === "Failure") {
-    throw new Error(`invalid ProfBench row: ${parsed.failure.message}`);
-  }
-  return parsed.success;
+  return parseOrThrow(RecordSchema, record, "invalid ProfBench row");
 }
 
 export function profbenchReportSamples(
