@@ -6,7 +6,7 @@ import { ScoreValue } from "../../harness/core";
 import type { RunResult } from "../../harness/run";
 import type { ScorerService } from "../../harness/scorer";
 import { generate } from "../../harness/solver";
-import { definedValues } from "../../internal/guards";
+import { definedValues, isRecord } from "../../internal/guards";
 import { parseSchema, z } from "../../internal/zod";
 import type { ProfbenchJudgeBenchmarkConfig } from "../benchmark-config";
 import { inferenceOverrideFrom } from "../benchmark-config";
@@ -184,13 +184,17 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   ],
   makeSolver: (model, config) => {
     const inference = inferenceOverrideFrom(config);
+    const callerText = inference.extraBody?.["text"];
     return generate(model, {
       temperature: PROFBENCH_JUDGE_META.temperature,
       ...definedValues(inference),
       ...definedValues({ endpointId: config.endpointId }),
       extraBody: {
         ...inference.extraBody,
-        text: PROFBENCH_VERDICT_TEXT_FORMAT,
+        text: {
+          ...(isRecord(callerText) ? callerText : {}),
+          ...PROFBENCH_VERDICT_TEXT_FORMAT,
+        },
       },
     });
   },
