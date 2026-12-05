@@ -1,5 +1,6 @@
 import type { Effect } from "effect/Effect";
-import { fail, gen, mapError, succeed } from "effect/Effect";
+import { fail, gen, mapError, succeed, timeoutOrElse } from "effect/Effect";
+import { identity } from "effect/Function";
 import { HttpClient } from "effect/http";
 import type { Layer } from "effect/Layer";
 import { effect as layerEffect } from "effect/Layer";
@@ -161,8 +162,22 @@ export function decisionsJudgeSolver(
 function makeDecisionsSolverLayer(
   model: string,
   target: DecisionsTarget,
-  retry?: RetryConfig
-): Layer<Solver, never, HttpClient.HttpClient> {
+  options: {
+    readonly endpointId?: string;
+    readonly timeoutMs?: number;
+    readonly retry?: RetryConfig;
+  }
+): Layer<Solver, Error, HttpClient.HttpClient> {
+  if (options.endpointId !== undefined) {
+    return layerEffect(Solver)(
+      fail(
+        new Error(
+          "profbench_judge decisions solver does not support endpointId"
+        )
+      )
+    );
+  }
+  const { timeoutMs } = options;
   return layerEffect(Solver)(
     gen(function* () {
       const client = yield* HttpClient.HttpClient;
@@ -172,8 +187,22 @@ function makeDecisionsSolverLayer(
             decisionNoul(client, target, model, state, {
               type: "noul",
               instructions,
-            }).pipe(mapError(toModelError)),
-            rateLimitRetrySchedule(retry ?? {})
+            }).pipe(
+              mapError(toModelError),
+              timeoutMs === undefined
+                ? identity
+                : timeoutOrElse({
+                    duration: `${timeoutMs} millis`,
+                    orElse: () =>
+                      fail(
+                        new ModelError({
+                          status: 504,
+                          message: `decisions request exceeded ${timeoutMs}ms`,
+                        })
+                      ),
+                  })
+            ),
+            rateLimitRetrySchedule(options.retry ?? {})
           )
         )
       );
@@ -302,7 +331,11 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
       ? makeDecisionsSolverLayer(
           config.model,
           definedValues({ apiKey: input.apiKey, baseUrl: input.baseUrl }),
-          input.modelRetry
+          definedValues({
+            endpointId: config.endpointId,
+            timeoutMs: config.timeoutMs,
+            retry: input.modelRetry,
+          })
         )
       : undefined,
   makeSolver: (model, config) => {
