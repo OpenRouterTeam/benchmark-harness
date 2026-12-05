@@ -12,12 +12,12 @@ import { WIKI_RECONSTRUCT_META } from "../benchmark-meta";
 import { makeSearchBenchmarkLayer } from "../search/core/benchmark";
 import { BENCHMARK_LEAK_EXCLUDED_DOMAINS } from "../search/core/blocklist";
 import type { SearchSolverOptions } from "../search/core/solver";
-import { searchSolver } from "../search/core/solver";
 import type { Benchmark, BenchmarkPrimaryScore } from "../types";
 import { leakedUrls, mergeExcludedDomains, retrievedUrls } from "./blocklist";
 import { makeWikiReconstructDatasetLayer, WikiTargetSchema } from "./dataset";
 import { extractHtmlDocument, extractPage } from "./extract";
 import { WIKI_RECONSTRUCT_INSTRUCTIONS } from "./prompts";
+import { makeProxiedSearchSolver } from "./proxy";
 import type { WikiReconstructGrade } from "./score";
 import {
   gradePage,
@@ -89,7 +89,12 @@ export function makeWikiReconstructSolver(
   responses: ResponsesService,
   options: SearchSolverOptions
 ): SolverService {
-  const solve = searchSolver(responses, withWikipediaExcluded(options));
+  const excluded = withWikipediaExcluded(options);
+  const solve = makeProxiedSearchSolver(
+    responses,
+    excluded,
+    excluded.lane.excludedDomains ?? []
+  );
   return (state) =>
     solve(state).pipe(
       effectMap((solved) => {

@@ -27,7 +27,7 @@ At dataset load time, the reference for each subject is fetched from the [MediaW
 
 ## Leak control
 
-- The search and fetch tools always carry `excludedDomains`: the harness's default leak blocklist plus the Wikipedia and mirror domains in `blocklist.ts`, merged with any domains the lane config adds.
+- The model under test gets only two harness-side function tools, `web_search` and `web_fetch`; no server tools are attached to its requests. `web_search` runs a separate request with the search server tool (Exa engine, `excludedDomains` set), reads the raw results (URL, title, text excerpt) from the tool's round-trip payload, drops results on blocked domains, and replaces blocked URLs and hostnames in the remaining text with `[removed]`. No model-written summary is passed on. `web_fetch` fetches pages from the harness, refuses blocked, private and local hosts and redirects to them, converts HTML to text with permitted links only, strips blocked URLs, and truncates to 20,000 characters. Blocked domains are the harness's default leak blocklist plus the Wikipedia and mirror domains in `blocklist.ts`, merged with any domains the lane config adds.
 - Every URL returned by the search and fetch tools (every non-message response item) is checked against the same domains. If any matches, `retrievalLeak` is set and `overall` is 0. `retrievedUrlCount` records how many URLs were checked.
 - Any Wikipedia or mirror URL in the output (outside `img` `src`/`srcset`) sets `wikipediaLeak` and makes that sample's `overall` score 0.
 
