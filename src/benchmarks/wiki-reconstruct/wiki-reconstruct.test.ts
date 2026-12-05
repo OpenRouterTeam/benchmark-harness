@@ -30,11 +30,11 @@ import {
 } from "./extract";
 import { CANDIDATE_HTML, REFERENCE_HTML } from "./fixtures";
 import {
-  GRID_ROWS,
   gradePage,
   headingSimilarity,
   ratio,
   setF1,
+  WIKI_RECONSTRUCT_METRIC_NAMES,
 } from "./score";
 import { repeatedPhrases, tokenize, topTerms } from "./text";
 
@@ -169,12 +169,9 @@ describe("gradePage", () => {
       referenceRevisionId: 1,
     });
     expect(grade.overall).toBe(1);
-    expect(grade.rendered).toBe(false);
-    for (const row of GRID_ROWS) {
-      expect(grade.metrics[row.metric]).toBe(row.rendered ? null : 1);
+    for (const name of WIKI_RECONSTRUCT_METRIC_NAMES) {
+      expect(grade.metrics[name]).toBe(1);
     }
-    expect(grade.channels.style).toBeNull();
-    expect(grade.channels.layout).toBeNull();
   });
 
   test("partial reconstruction scores between 0 and 1 with per-section rows", () => {

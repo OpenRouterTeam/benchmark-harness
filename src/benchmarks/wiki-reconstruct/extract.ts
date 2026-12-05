@@ -264,9 +264,7 @@ export function extractPage(html: string, fallbackTitle = ""): PageStructure {
         .filter((label) => label !== "")
     )
   );
-  const figureCount = root
-    .querySelectorAll("figure")
-    .filter((figure) => figure.querySelector("img") !== null).length;
+  const figureCount = root.querySelectorAll("figure").length;
   const tableCount = root.querySelectorAll("table.wikitable").length;
   const acc: Accumulator = { lead: [], sections: [] };
   walk(root.querySelector("body") ?? root, acc);
