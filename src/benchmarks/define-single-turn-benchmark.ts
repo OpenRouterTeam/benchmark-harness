@@ -44,6 +44,10 @@ export interface SingleTurnBenchmarkDefinition<
   ) => Layer<Scorer, Error, HttpClient.HttpClient>;
   readonly runLevelScores?: Benchmark["runLevelScores"];
   readonly makeSolver: (model: ModelService, config: C) => SolverService;
+  readonly makeSolverLayer?: (
+    config: C,
+    input: BenchmarkRunInput
+  ) => Layer<Solver, Error, HttpClient.HttpClient> | undefined;
 }
 
 export function defineSingleTurnBenchmark<
@@ -87,6 +91,10 @@ export function defineSingleTurnBenchmark<
       benchmarkConfig,
       input.datasetRetry
     );
+    const customSolverLayer = definition.makeSolverLayer?.(
+      benchmarkConfig,
+      input
+    );
     const modelLayer =
       input.modelLayer ??
       makeOpenRouterModelLayer(
@@ -100,12 +108,14 @@ export function defineSingleTurnBenchmark<
           traceHeaders: input.traceHeaders,
         })
       );
-    const solverLayer = layerEffect(Solver)(
-      gen(function* () {
-        const model = yield* Model;
-        return Solver.of(definition.makeSolver(model, benchmarkConfig));
-      })
-    ).pipe(layerProvide(modelLayer));
+    const solverLayer =
+      customSolverLayer ??
+      layerEffect(Solver)(
+        gen(function* () {
+          const model = yield* Model;
+          return Solver.of(definition.makeSolver(model, benchmarkConfig));
+        })
+      ).pipe(layerProvide(modelLayer));
     const scorerLayer =
       definition.makeScorerLayer?.(benchmarkConfig, input) ??
       layerSucceed(Scorer, Scorer.of(definition.scorer));

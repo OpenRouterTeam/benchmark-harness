@@ -74,3 +74,21 @@ describe("profbenchJudgeSamples", () => {
     });
   });
 });
+
+describe("profbench_judge decisions samples", () => {
+  it("splits the report into state and the criterion into instructions", () => {
+    const [first] = profbenchJudgeSamples(ROW, true, "verified", "decisions");
+    expect(first?.input).toBe(
+      "Task:\n\nValue the company.\n\nResponse:\n\no3 report"
+    );
+    const instructions = first?.metadata?.["decisionsInstructions"];
+    expect(instructions).toStartWith(
+      "Does the response satisfy this criterion: Uses a DCF? Avoid two opposite mistakes."
+    );
+  });
+
+  it("keeps chat samples free of decisions instructions", () => {
+    const [first] = profbenchJudgeSamples(ROW);
+    expect(first?.metadata?.["decisionsInstructions"]).toBeUndefined();
+  });
+});
