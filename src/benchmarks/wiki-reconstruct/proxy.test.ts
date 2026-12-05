@@ -17,6 +17,7 @@ import { WIKIPEDIA_EXCLUDED_DOMAINS, retrievedUrls } from "./blocklist";
 import {
   PROXY_FINAL_ANSWER_NUDGE,
   PROXY_MAX_TURNS,
+  PROXY_SEARCH_MAX_OUTPUT_TOKENS,
   SEARCH_PAGE_REFUSAL,
   fetchRefusal,
   formatSearchResults,
@@ -135,6 +136,10 @@ describe("harness retrieval proxy", () => {
       { type: "function_call_output", output: "see https://apnews.com/a" },
     ];
     expect(retrievedUrls(items)).toEqual(["https://apnews.com/a"]);
+  });
+
+  test("search model has room to write long queries", () => {
+    expect(PROXY_SEARCH_MAX_OUTPUT_TOKENS).toBeGreaterThanOrEqual(512);
   });
 
   test("model reasoning is not counted as retrieved", () => {

@@ -21,6 +21,7 @@ import { hostOf, isExcludedHost } from "./blocklist";
 
 export const PROXY_SEARCH_ENGINE = "exa";
 export const PROXY_SEARCH_MODEL = "openai/gpt-4.1-mini";
+export const PROXY_SEARCH_MAX_OUTPUT_TOKENS = 1024;
 export const PROXY_MAX_TURNS = 40;
 export const PROXY_MAX_FETCH_CHARS = 20_000;
 export const PROXY_FINAL_ANSWER_NUDGE =
@@ -379,7 +380,7 @@ function proxySearch(
       },
     ],
     toolChoice: "required",
-    maxOutputTokens: 16,
+    maxOutputTokens: PROXY_SEARCH_MAX_OUTPUT_TOKENS,
     temperature: 0,
   } as unknown as ResponsesRequest;
   return responses.send(body, { timeoutMs: 90_000 }).pipe(
