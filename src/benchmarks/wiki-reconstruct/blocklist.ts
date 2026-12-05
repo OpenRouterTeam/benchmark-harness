@@ -63,3 +63,16 @@ export function leakedUrls(
     ),
   ].sort();
 }
+
+export function retrievedUrls(items: readonly unknown[]): readonly string[] {
+  const urls = items
+    .filter(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        "type" in item &&
+        item.type !== "message"
+    )
+    .flatMap((item) => JSON.stringify(item).match(URL_PATTERN) ?? []);
+  return [...new Set(urls)].sort();
+}

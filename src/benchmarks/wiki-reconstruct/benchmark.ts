@@ -14,7 +14,7 @@ import { BENCHMARK_LEAK_EXCLUDED_DOMAINS } from "../search/core/blocklist";
 import type { SearchSolverOptions } from "../search/core/solver";
 import { searchSolver } from "../search/core/solver";
 import type { Benchmark, BenchmarkPrimaryScore } from "../types";
-import { leakedUrls, mergeExcludedDomains } from "./blocklist";
+import { leakedUrls, mergeExcludedDomains, retrievedUrls } from "./blocklist";
 import { makeWikiReconstructDatasetLayer, WikiTargetSchema } from "./dataset";
 import { extractHtmlDocument, extractPage } from "./extract";
 import { WIKI_RECONSTRUCT_INSTRUCTIONS } from "./prompts";
@@ -40,7 +40,8 @@ const TrajectoryGradeSchema = z.object({
 
 export function gradeCompletion(
   completion: string,
-  targetText: string
+  targetText: string,
+  responseItems: readonly unknown[] = []
 ): Result.Result<WikiReconstructGrade, string> {
   const target = Result.try((): unknown => JSON.parse(targetText));
   if (Result.isFailure(target)) {
@@ -54,11 +55,14 @@ export function gradeCompletion(
   }
   const reference = extractPage(parsed.success.html, parsed.success.title);
   const candidate = extractPage(extractHtmlDocument(completion));
+  const retrieved = retrievedUrls(responseItems);
   return Result.succeed(
     gradePage({
       candidate,
       reference,
       leakedUrls: leakedUrls(completion),
+      retrievalLeakedUrls: leakedUrls(retrieved.join("\n")),
+      retrievedUrlCount: retrieved.length,
       referenceRevisionId: parsed.success.revisionId,
     })
   );
@@ -91,7 +95,8 @@ export function makeWikiReconstructSolver(
       effectMap((solved) => {
         const graded = gradeCompletion(
           solved.output?.completion ?? "",
-          solved.sample.target.text
+          solved.sample.target.text,
+          solved.responseItems ?? []
         );
         return {
           ...solved,
@@ -135,7 +140,7 @@ function scoreFromMetadata(state: TaskState): Score {
         ? ScoreValue.Correct
         : ScoreValue.Incorrect,
     answer: state.output?.completion ?? null,
-    explanation: `overall=${grade.overall.toFixed(4)} leak=${String(grade.wikipediaLeak)}`,
+    explanation: `overall=${grade.overall.toFixed(4)} output_leak=${String(grade.wikipediaLeak)} retrieval_leak=${String(grade.retrievalLeak)}`,
     trajectory: {
       kind: "judge_runs",
       runs: [{ kind: "wiki_reconstruct_grade", grade }],
@@ -172,6 +177,12 @@ export function wikiReconstructRunLevelScores(result: RunResult): readonly {
         overall: { value: mean((grade) => grade.overall) },
         wikipedia_leak_rate: {
           value: mean((grade) => (grade.wikipediaLeak ? 1 : 0)),
+        },
+        retrieval_leak_rate: {
+          value: mean((grade) => (grade.retrievalLeak ? 1 : 0)),
+        },
+        retrieved_url_count: {
+          value: mean((grade) => grade.retrievedUrlCount),
         },
         graded_rate: { value: grades.length / total },
         ...Object.fromEntries(

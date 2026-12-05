@@ -33,6 +33,7 @@ export const WIKI_RECONSTRUCT_METRIC_NAMES = [
   "infobox_field_f1",
   "figure_count_ratio",
   "table_count_ratio",
+  "style_feature_f1",
 ] as const;
 
 export type WikiReconstructMetricName =
@@ -84,6 +85,11 @@ export const WikiReconstructGradeSchema = z.object({
   metrics: WikiReconstructMetricsSchema,
   wikipediaLeak: z.boolean(),
   leakedUrls: z.array(z.string()),
+  retrievalLeak: z.boolean(),
+  retrievalLeakedUrls: z.array(z.string()),
+  retrievedUrlCount: z.number().int().min(0),
+  candidateStyleFeatures: z.array(z.string()),
+  referenceStyleFeatures: z.array(z.string()),
   referenceRevisionId: z.number().int().nullable(),
   candidate: PageCountsSchema,
   reference: PageCountsSchema,
@@ -282,11 +288,15 @@ export function gradePage({
   candidate,
   reference,
   leakedUrls,
+  retrievalLeakedUrls = [],
+  retrievedUrlCount = 0,
   referenceRevisionId,
 }: {
   readonly candidate: PageStructure;
   readonly reference: PageStructure;
   readonly leakedUrls: readonly string[];
+  readonly retrievalLeakedUrls?: readonly string[];
+  readonly retrievedUrlCount?: number;
   readonly referenceRevisionId: number | null;
 }): WikiReconstructGrade {
   const candCounts = countsOf(candidate);
@@ -348,18 +358,25 @@ export function gradePage({
         : 0,
     figure_count_ratio: ratio(candCounts.figures, refCounts.figures),
     table_count_ratio: ratio(candCounts.tables, refCounts.tables),
+    style_feature_f1: setF1(candidate.styleFeatures, reference.styleFeatures),
   };
   const wikipediaLeak = leakedUrls.length > 0;
+  const retrievalLeak = retrievalLeakedUrls.length > 0;
   const mean =
     WIKI_RECONSTRUCT_METRIC_NAMES.reduce(
       (sum, name) => sum + metrics[name],
       0
     ) / WIKI_RECONSTRUCT_METRIC_NAMES.length;
   return {
-    overall: wikipediaLeak ? 0 : mean,
+    overall: wikipediaLeak || retrievalLeak ? 0 : mean,
     metrics,
     wikipediaLeak,
     leakedUrls: [...leakedUrls],
+    retrievalLeak,
+    retrievalLeakedUrls: [...retrievalLeakedUrls],
+    retrievedUrlCount,
+    candidateStyleFeatures: [...candidate.styleFeatures],
+    referenceStyleFeatures: [...reference.styleFeatures],
     referenceRevisionId,
     candidate: candCounts,
     reference: refCounts,

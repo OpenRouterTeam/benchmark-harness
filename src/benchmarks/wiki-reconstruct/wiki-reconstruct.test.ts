@@ -13,6 +13,7 @@ import {
 import {
   isExcludedHost,
   leakedUrls,
+  retrievedUrls,
   WIKIPEDIA_EXCLUDED_DOMAINS,
 } from "./blocklist";
 import {
@@ -192,6 +193,68 @@ describe("gradePage", () => {
     ]);
     expect(grade.candidate.references).toBe(1);
     expect(grade.reference.references).toBe(2);
+  });
+
+  test("Wikipedia URLs in search or fetch results zero the overall score", () => {
+    const items = [
+      {
+        type: "message",
+        role: "user",
+        content: "https://en.wikipedia.org/wiki/Ignored",
+      },
+      {
+        type: "web_search_call",
+        action: { sources: [{ type: "url", url: "https://ok.example/a" }] },
+      },
+      {
+        type: "web_fetch_call",
+        url: "https://en.m.wikipedia.org/wiki/Example",
+      },
+    ];
+    expect(retrievedUrls(items)).toEqual([
+      "https://en.m.wikipedia.org/wiki/Example",
+      "https://ok.example/a",
+    ]);
+    const graded = gradeCompletion(CANDIDATE_HTML, target, items);
+    if (Result.isFailure(graded)) {
+      throw new Error(graded.failure);
+    }
+    expect(graded.success.retrievalLeak).toBe(true);
+    expect(graded.success.retrievedUrlCount).toBe(2);
+    expect(graded.success.retrievalLeakedUrls).toEqual([
+      "https://en.m.wikipedia.org/wiki/Example",
+    ]);
+    expect(graded.success.overall).toBe(0);
+    expect(
+      Result.isSuccess(
+        gradeCompletion(CANDIDATE_HTML, target, items.slice(0, 2))
+      )
+    ).toBe(true);
+  });
+
+  test("style features diff the page layout elements", () => {
+    const reference = extractPage(REFERENCE_HTML, "Example Person");
+    const candidate = extractPage(CANDIDATE_HTML);
+    expect(reference.styleFeatures).toEqual([
+      "bold_title_in_lead",
+      "figcaption",
+      "figure",
+      "h2",
+      "infobox",
+      "inline_citation",
+      "lead",
+      "reference_list",
+      "section_external_links",
+      "section_references",
+    ]);
+    expect(candidate.styleFeatures).toEqual([
+      "h2",
+      "infobox",
+      "inline_citation",
+      "lead",
+      "reference_list",
+      "section_references",
+    ]);
   });
 
   test("Wikipedia leak zeroes the overall score", () => {

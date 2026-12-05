@@ -37,6 +37,7 @@ export interface PageStructure {
   readonly figureCount: number;
   readonly tableCount: number;
   readonly hrefs: readonly string[];
+  readonly styleFeatures: readonly string[];
 }
 
 const NOISE_SELECTORS = [
@@ -279,6 +280,25 @@ export function extractPage(html: string, fallbackTitle = ""): PageStructure {
     };
   });
   const text = collapse([lead, ...sections.map((s) => s.text)].join(" "));
+  const firstParagraph = root
+    .querySelectorAll("p")
+    .find((paragraph) => collapse(paragraph.text) !== "");
+  const styleFeatures = unique(
+    [
+      infoboxes.length > 0 ? "infobox" : "",
+      lead !== "" ? "lead" : "",
+      firstParagraph?.querySelector("b") ? "bold_title_in_lead" : "",
+      ...sections.map((section) => `h${section.level}`),
+      figureCount > 0 ? "figure" : "",
+      root.querySelector("figcaption") ? "figcaption" : "",
+      tableCount > 0 ? "wikitable" : "",
+      inlineCitationCount > 0 ? "inline_citation" : "",
+      referenceItems.length > 0 ? "reference_list" : "",
+      ...sections
+        .filter((section) => section.type !== "content")
+        .map((section) => `section_${section.type}`),
+    ].filter((feature) => feature !== "")
+  );
   return {
     title,
     lead,
@@ -293,6 +313,7 @@ export function extractPage(html: string, fallbackTitle = ""): PageStructure {
     figureCount,
     tableCount,
     hrefs,
+    styleFeatures,
   };
 }
 

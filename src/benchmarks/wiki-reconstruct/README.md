@@ -28,6 +28,7 @@ At dataset load time, the reference for each subject is fetched from the [MediaW
 ## Leak control
 
 - The search and fetch tools always carry `excludedDomains`: the harness's default leak blocklist plus the Wikipedia and mirror domains in `blocklist.ts`, merged with any domains the lane config adds.
+- Every URL returned by the search and fetch tools (every non-message response item) is checked against the same domains. If any matches, `retrievalLeak` is set and `overall` is 0. `retrievedUrlCount` records how many URLs were checked.
 - Any Wikipedia or mirror URL in the output (outside `img` `src`/`srcset`) sets `wikipediaLeak` and makes that sample's `overall` score 0.
 
 ## Scoring
@@ -37,7 +38,7 @@ Both pages go through the same HTML extractor. The extractor removes navboxes, h
 Each metric is in [0, 1]. `overall` is the unweighted mean of these metrics:
 
 | metric | definition |
-|---|---|
+| --- | --- |
 | `length_ratio` | min/max of total word counts |
 | `lead_length_ratio` | min/max of lead word counts |
 | `section_count_ratio` | min/max of content-section counts |
@@ -55,5 +56,6 @@ Each metric is in [0, 1]. `overall` is the unweighted mean of these metrics:
 | `infobox_field_f1` | F1 of infobox field labels (0 when only one page has an infobox) |
 | `figure_count_ratio` | min/max of figure counts |
 | `table_count_ratio` | min/max of `wikitable` counts |
+| `style_feature_f1` | F1 of the page layout features each page uses: infobox, lead, bold title in the lead, `h2`/`h3`/`h4` levels, figure, figcaption, wikitable, inline citations, reference list, and each end-matter section type |
 
 The per-sample grade also contains typed page counts for both pages and one row per reference content section: matched heading, word counts, length ratio, term recall, and score. A sample counts as correct when `overall` ≥ 0.5. The primary score is the mean `overall`.
