@@ -28,6 +28,7 @@ export const PROXY_FINAL_ANSWER_NUDGE =
 const PROXY_FETCH_TIMEOUT_MS = 20_000;
 const PROXY_MAX_REDIRECTS = 5;
 const PROXY_MAX_LINKS = 60;
+const PROXY_MAX_IMAGES = 30;
 const REMOVED = "[removed]";
 const URL_IN_TEXT = /https?:\/\/[^\s"'<>\\)\]]+/giu;
 const BARE_BLOCKED_HOST =
@@ -50,7 +51,7 @@ export const PROXY_TOOLS: readonly ResponsesFunctionTool[] = [
     type: "function",
     name: "web_fetch",
     description:
-      "Fetch a web page and return its readable text and outgoing links.",
+      "Fetch a web page and return its readable text, outgoing links, and image URLs with their alt text.",
     parameters: {
       type: "object",
       properties: {
@@ -185,10 +186,34 @@ export function htmlToReadable(
       break;
     }
   }
+  const images: string[] = [];
+  for (const image of body.querySelectorAll("img[src]")) {
+    let absolute: string;
+    try {
+      absolute = new URL(image.getAttribute("src") ?? "", baseUrl).toString();
+    } catch {
+      continue;
+    }
+    const host = hostOf(absolute);
+    if (
+      !absolute.startsWith("http") ||
+      host === undefined ||
+      isExcludedHost(host, excluded) ||
+      images.some((entry) => entry.startsWith(absolute))
+    ) {
+      continue;
+    }
+    const alt = (image.getAttribute("alt") ?? "").trim();
+    images.push(alt === "" ? absolute : `${absolute} | ${alt}`);
+    if (images.length >= PROXY_MAX_IMAGES) {
+      break;
+    }
+  }
   return [
     title === "" ? "" : `Title: ${title}`,
     text,
     links.length > 0 ? `Links:\n${links.join("\n")}` : "",
+    images.length > 0 ? `Images:\n${images.join("\n")}` : "",
   ]
     .filter((part) => part !== "")
     .join("\n\n");

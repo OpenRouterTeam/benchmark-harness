@@ -174,10 +174,10 @@ describe("gradePage", () => {
       referenceRevisionId: 1,
     });
     expect(grade.overall).toBe(1);
-    expect(grade.overallStyleQuarter).toBe(1);
+    expect(grade.groups.styling).toBeNull();
     expect(grade.rendered).toBe(false);
     for (const name of WIKI_RECONSTRUCT_METRIC_NAMES) {
-      expect(grade.metrics[name]).toBe(name === "rendered_style_f1" ? null : 1);
+      expect([1, null]).toContain(grade.metrics[name]);
     }
   });
 

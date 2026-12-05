@@ -38,7 +38,19 @@ export interface PageStructure {
   readonly tableCount: number;
   readonly hrefs: readonly string[];
   readonly styleFeatures: readonly string[];
+  readonly blockCounts: Readonly<Record<BlockType, number>>;
 }
+
+export const BLOCK_SELECTORS = {
+  image: "img",
+  colored_cell:
+    "td[style*=background], th[style*=background], td[bgcolor], th[bgcolor], td[class*=table-], th[class*=table-]",
+  list_item: "ul > li, ol:not(.references) > li",
+  navbox: ".navbox",
+  paragraph: "p",
+} as const;
+
+export type BlockType = keyof typeof BLOCK_SELECTORS;
 
 const NOISE_SELECTORS = [
   "style",
@@ -214,6 +226,12 @@ function unique(values: readonly string[]): readonly string[] {
 
 export function extractPage(html: string, fallbackTitle = ""): PageStructure {
   const root = parse(html, { comment: false });
+  const blockCounts = Object.fromEntries(
+    Object.entries(BLOCK_SELECTORS).map(([type, selector]) => [
+      type,
+      root.querySelectorAll(selector).length,
+    ])
+  ) as Record<BlockType, number>;
   for (const selector of NOISE_SELECTORS) {
     for (const element of root.querySelectorAll(selector)) {
       element.remove();
@@ -315,6 +333,7 @@ export function extractPage(html: string, fallbackTitle = ""): PageStructure {
     tableCount,
     hrefs,
     styleFeatures,
+    blockCounts,
   };
 }
 

@@ -17,8 +17,6 @@ export const PHRASE_COUNT = 50;
 export const SECTION_TERM_COUNT = 20;
 export const HEADING_MATCH_THRESHOLD = 0.5;
 
-export const STYLE_QUARTER_WEIGHT = 0.25;
-
 export const WIKI_RECONSTRUCT_METRIC_NAMES = [
   "length_ratio",
   "lead_length_ratio",
@@ -39,24 +37,66 @@ export const WIKI_RECONSTRUCT_METRIC_NAMES = [
   "table_count_ratio",
   "style_feature_f1",
   "rendered_style_f1",
+  "image_count_ratio",
+  "colored_cell_ratio",
+  "list_item_ratio",
+  "navbox_ratio",
+  "paragraph_count_ratio",
 ] as const;
+
+export const SCORE_GROUPS = {
+  content: [
+    "length_ratio",
+    "lead_length_ratio",
+    "section_count_ratio",
+    "section_heading_f1",
+    "section_alignment",
+    "linked_subject_recall",
+    "key_term_f1",
+    "phrase_f1",
+    "number_f1",
+    "infobox_field_f1",
+  ],
+  sources: [
+    "reference_count_ratio",
+    "reference_url_f1",
+    "reference_domain_f1",
+    "inline_citation_ratio",
+  ],
+  blocks: [
+    "figure_count_ratio",
+    "table_count_ratio",
+    "image_count_ratio",
+    "colored_cell_ratio",
+    "list_item_ratio",
+    "navbox_ratio",
+    "paragraph_count_ratio",
+  ],
+  styling: ["rendered_style_f1"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type ScoreGroup = keyof typeof SCORE_GROUPS;
+
+export const SCORE_GROUP_NAMES = Object.keys(SCORE_GROUPS) as ScoreGroup[];
 
 export type WikiReconstructMetricName =
   (typeof WIKI_RECONSTRUCT_METRIC_NAMES)[number];
 
 const unit = z.number().min(0).max(1);
 
-export const WikiReconstructMetricsSchema = z.object({
-  ...(Object.fromEntries(
-    WIKI_RECONSTRUCT_METRIC_NAMES.filter(
-      (name) => name !== "rendered_style_f1"
-    ).map((name) => [name, unit])
-  ) as Record<
-    Exclude<WikiReconstructMetricName, "rendered_style_f1">,
-    typeof unit
-  >),
-  rendered_style_f1: unit.nullable(),
-});
+export const WikiReconstructMetricsSchema = z.object(
+  Object.fromEntries(
+    WIKI_RECONSTRUCT_METRIC_NAMES.map((name) => [name, unit.nullable()])
+  ) as Record<WikiReconstructMetricName, z.ZodNullable<typeof unit>>
+);
+
+export const ScoreGroupsSchema = z.object(
+  Object.fromEntries(
+    SCORE_GROUP_NAMES.map((name) => [name, unit.nullable()])
+  ) as Record<ScoreGroup, z.ZodNullable<typeof unit>>
+);
+
+export type ScoreGroups = z.infer<typeof ScoreGroupsSchema>;
 
 export type WikiReconstructMetrics = z.infer<
   typeof WikiReconstructMetricsSchema
@@ -73,6 +113,11 @@ export const PageCountsSchema = z.object({
   infoboxFields: z.number().int().min(0),
   figures: z.number().int().min(0),
   tables: z.number().int().min(0),
+  images: z.number().int().min(0),
+  coloredCells: z.number().int().min(0),
+  listItems: z.number().int().min(0),
+  navboxes: z.number().int().min(0),
+  paragraphs: z.number().int().min(0),
 });
 
 export type PageCounts = z.infer<typeof PageCountsSchema>;
@@ -93,7 +138,7 @@ export type SectionAlignment = z.infer<typeof SectionAlignmentSchema>;
 
 export const WikiReconstructGradeSchema = z.object({
   overall: unit,
-  overallStyleQuarter: unit,
+  groups: ScoreGroupsSchema,
   metrics: WikiReconstructMetricsSchema,
   wikipediaLeak: z.boolean(),
   leakedUrls: z.array(z.string()),
@@ -272,7 +317,46 @@ function countsOf(page: PageStructure): PageCounts {
     infoboxFields: page.infoboxFields.length,
     figures: page.figureCount,
     tables: page.tableCount,
+    images: page.blockCounts.image,
+    coloredCells: page.blockCounts.colored_cell,
+    listItems: page.blockCounts.list_item,
+    navboxes: page.blockCounts.navbox,
+    paragraphs: page.blockCounts.paragraph,
   };
+}
+
+function blockRatio(candidate: number, reference: number): number | null {
+  return reference === 0 ? null : ratio(candidate, reference);
+}
+
+function meanOf(values: readonly (number | null)[]): number | null {
+  const present = values.filter((value): value is number => value !== null);
+  return present.length === 0
+    ? null
+    : present.reduce((sum, value) => sum + value, 0) / present.length;
+}
+
+export function groupScores(metrics: WikiReconstructMetrics): ScoreGroups {
+  return Object.fromEntries(
+    SCORE_GROUP_NAMES.map((group) => [
+      group,
+      meanOf(
+        SCORE_GROUPS[group].map(
+          (name: WikiReconstructMetricName) => metrics[name]
+        )
+      ),
+    ])
+  ) as ScoreGroups;
+}
+
+export function geometricMean(values: readonly (number | null)[]): number {
+  const present = values.filter((value): value is number => value !== null);
+  if (present.length === 0 || present.some((value) => value === 0)) {
+    return 0;
+  }
+  return Math.exp(
+    present.reduce((sum, value) => sum + Math.log(value), 0) / present.length
+  );
 }
 
 function linkedSubjectRecall(
@@ -380,8 +464,19 @@ export function gradePage({
       candidate.hasInfobox === reference.hasInfobox
         ? setF1(candidate.infoboxFields, reference.infoboxFields)
         : 0,
-    figure_count_ratio: ratio(candCounts.figures, refCounts.figures),
-    table_count_ratio: ratio(candCounts.tables, refCounts.tables),
+    figure_count_ratio: blockRatio(candCounts.figures, refCounts.figures),
+    table_count_ratio: blockRatio(candCounts.tables, refCounts.tables),
+    image_count_ratio: blockRatio(candCounts.images, refCounts.images),
+    colored_cell_ratio: blockRatio(
+      candCounts.coloredCells,
+      refCounts.coloredCells
+    ),
+    list_item_ratio: blockRatio(candCounts.listItems, refCounts.listItems),
+    navbox_ratio: blockRatio(candCounts.navboxes, refCounts.navboxes),
+    paragraph_count_ratio: blockRatio(
+      candCounts.paragraphs,
+      refCounts.paragraphs
+    ),
     style_feature_f1: setF1(candidate.styleFeatures, reference.styleFeatures),
     rendered_style_f1:
       rendered === undefined
@@ -390,25 +485,11 @@ export function gradePage({
   };
   const wikipediaLeak = leakedUrls.length > 0;
   const retrievalLeak = retrievalLeakedUrls.length > 0;
-  const present = WIKI_RECONSTRUCT_METRIC_NAMES.flatMap((name) => {
-    const value = metrics[name];
-    return value === null ? [] : [value];
-  });
-  const mean = present.reduce((sum, value) => sum + value, 0) / present.length;
-  const contentValues = WIKI_RECONSTRUCT_METRIC_NAMES.flatMap((name) => {
-    const value = metrics[name];
-    return name === "rendered_style_f1" || value === null ? [] : [value];
-  });
-  const contentMean =
-    contentValues.reduce((sum, value) => sum + value, 0) / contentValues.length;
-  const styleQuarter =
-    metrics.rendered_style_f1 === null
-      ? contentMean
-      : (1 - STYLE_QUARTER_WEIGHT) * contentMean +
-        STYLE_QUARTER_WEIGHT * metrics.rendered_style_f1;
+  const groups = groupScores(metrics);
+  const overall = geometricMean(SCORE_GROUP_NAMES.map((name) => groups[name]));
   return {
-    overall: wikipediaLeak || retrievalLeak ? 0 : mean,
-    overallStyleQuarter: wikipediaLeak || retrievalLeak ? 0 : styleQuarter,
+    overall: wikipediaLeak || retrievalLeak ? 0 : overall,
+    groups,
     metrics,
     wikipediaLeak,
     leakedUrls: [...leakedUrls],
