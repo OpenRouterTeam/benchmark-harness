@@ -1,6 +1,7 @@
 import { z } from "../../internal/zod";
 import type { PageSection, PageStructure } from "./extract";
 import { domainOf, SECTION_TYPES } from "./extract";
+import type { RenderedElement, RenderedPage } from "./render";
 import {
   headingTokens,
   normalizePhrase,
@@ -34,18 +35,251 @@ export const WIKI_RECONSTRUCT_METRIC_NAMES = [
   "figure_count_ratio",
   "table_count_ratio",
   "style_feature_f1",
+  "image_count_ratio",
+  "style_token_f1",
+  "layout_token_f1",
 ] as const;
 
 export type WikiReconstructMetricName =
   (typeof WIKI_RECONSTRUCT_METRIC_NAMES)[number];
 
+export const GRID_CHANNELS = [
+  "structure",
+  "text",
+  "sources",
+  "style",
+  "layout",
+] as const;
+
+export type GridChannel = (typeof GRID_CHANNELS)[number];
+
+export type GridComparator =
+  | "ratio"
+  | "set_f1"
+  | "multiset_f1"
+  | "recall"
+  | "aligned_pair_mean";
+
+export type GridRegion = "page" | "lead" | "section";
+
+export interface GridRow {
+  readonly metric: WikiReconstructMetricName;
+  readonly channel: GridChannel;
+  readonly kind: string;
+  readonly field: string;
+  readonly comparator: GridComparator;
+  readonly region: GridRegion;
+  readonly rendered: boolean;
+}
+
+export const GRID_ROWS: readonly GridRow[] = [
+  {
+    metric: "length_ratio",
+    channel: "text",
+    kind: "text",
+    field: "token_count",
+    comparator: "ratio",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "lead_length_ratio",
+    channel: "text",
+    kind: "text",
+    field: "token_count",
+    comparator: "ratio",
+    region: "lead",
+    rendered: false,
+  },
+  {
+    metric: "section_count_ratio",
+    channel: "structure",
+    kind: "heading",
+    field: "count",
+    comparator: "ratio",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "section_heading_f1",
+    channel: "structure",
+    kind: "heading",
+    field: "text_tokens",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "section_type_f1",
+    channel: "structure",
+    kind: "heading",
+    field: "section_type",
+    comparator: "multiset_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "section_alignment",
+    channel: "text",
+    kind: "section",
+    field: "token_count+top_terms",
+    comparator: "aligned_pair_mean",
+    region: "section",
+    rendered: false,
+  },
+  {
+    metric: "reference_count_ratio",
+    channel: "sources",
+    kind: "reference_item",
+    field: "count",
+    comparator: "ratio",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "reference_url_f1",
+    channel: "sources",
+    kind: "reference_item",
+    field: "href_normalized",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "reference_domain_f1",
+    channel: "sources",
+    kind: "reference_item",
+    field: "href_domain",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "inline_citation_ratio",
+    channel: "sources",
+    kind: "citation_marker",
+    field: "count",
+    comparator: "ratio",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "linked_subject_recall",
+    channel: "text",
+    kind: "link",
+    field: "target_title",
+    comparator: "recall",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "key_term_f1",
+    channel: "text",
+    kind: "text",
+    field: "top_terms_50",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "phrase_f1",
+    channel: "text",
+    kind: "text",
+    field: "repeated_ngrams_50",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "number_f1",
+    channel: "text",
+    kind: "text",
+    field: "numbers",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "infobox_field_f1",
+    channel: "structure",
+    kind: "infobox_row",
+    field: "label_tokens",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "figure_count_ratio",
+    channel: "structure",
+    kind: "figure",
+    field: "count_with_img",
+    comparator: "ratio",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "table_count_ratio",
+    channel: "structure",
+    kind: "table",
+    field: "count",
+    comparator: "ratio",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "style_feature_f1",
+    channel: "structure",
+    kind: "all_kinds",
+    field: "present",
+    comparator: "set_f1",
+    region: "page",
+    rendered: false,
+  },
+  {
+    metric: "image_count_ratio",
+    channel: "style",
+    kind: "image",
+    field: "count",
+    comparator: "ratio",
+    region: "page",
+    rendered: true,
+  },
+  {
+    metric: "style_token_f1",
+    channel: "style",
+    kind: "all_kinds",
+    field: "computed_style_tokens",
+    comparator: "set_f1",
+    region: "page",
+    rendered: true,
+  },
+  {
+    metric: "layout_token_f1",
+    channel: "layout",
+    kind: "all_kinds",
+    field: "box_tokens",
+    comparator: "set_f1",
+    region: "page",
+    rendered: true,
+  },
+];
+
 const unit = z.number().min(0).max(1);
+const nullableUnit = unit.nullable();
 
 export const WikiReconstructMetricsSchema = z.object(
   Object.fromEntries(
-    WIKI_RECONSTRUCT_METRIC_NAMES.map((name) => [name, unit])
-  ) as Record<WikiReconstructMetricName, typeof unit>
+    WIKI_RECONSTRUCT_METRIC_NAMES.map((name) => [name, nullableUnit])
+  ) as Record<WikiReconstructMetricName, typeof nullableUnit>
 );
+
+export const GridChannelsSchema = z.object(
+  Object.fromEntries(
+    GRID_CHANNELS.map((name) => [name, nullableUnit])
+  ) as Record<GridChannel, typeof nullableUnit>
+);
+
+export type GridChannels = z.infer<typeof GridChannelsSchema>;
 
 export type WikiReconstructMetrics = z.infer<
   typeof WikiReconstructMetricsSchema
@@ -83,6 +317,10 @@ export type SectionAlignment = z.infer<typeof SectionAlignmentSchema>;
 export const WikiReconstructGradeSchema = z.object({
   overall: unit,
   metrics: WikiReconstructMetricsSchema,
+  channels: GridChannelsSchema,
+  rendered: z.boolean(),
+  candidateStyleTokens: z.array(z.string()),
+  referenceStyleTokens: z.array(z.string()),
   wikipediaLeak: z.boolean(),
   leakedUrls: z.array(z.string()),
   retrievalLeak: z.boolean(),
@@ -284,6 +522,114 @@ function sectionTypes(page: PageStructure): readonly string[] {
     .filter((type) => type !== SECTION_TYPES[0]);
 }
 
+function fontClass(family: string): string {
+  const value = family.toLowerCase();
+  if (/monospace|courier|consolas|menlo/u.test(value)) {
+    return "monospace";
+  }
+  if (
+    /sans-serif|helvetica|arial|roboto|segoe|lato|-apple-system|verdana/u.test(
+      value
+    )
+  ) {
+    return "sans";
+  }
+  if (/serif|georgia|times|libertine/u.test(value)) {
+    return "serif";
+  }
+  return "other";
+}
+
+function colorClass(value: string): string {
+  const parts = /rgba?\(([^)]+)\)/u.exec(value)?.[1]?.split(",").map(Number);
+  if (parts === undefined || parts.length < 3) {
+    return value;
+  }
+  if (parts.length === 4 && parts[3] === 0) {
+    return "transparent";
+  }
+  return parts
+    .slice(0, 3)
+    .map((channel) => Math.min(3, Math.floor(channel / 64)))
+    .join("");
+}
+
+function styleValue(property: string, value: string): string {
+  switch (property) {
+    case "font-size":
+      return String(Math.round(Number.parseFloat(value) / 2) * 2);
+    case "font-family":
+      return fontClass(value);
+    case "font-weight":
+      return Number(value) >= 600 ? "bold" : "normal";
+    case "color":
+    case "background-color":
+      return colorClass(value);
+    default:
+      return value;
+  }
+}
+
+function elementLabel(element: RenderedElement): string {
+  return element.kind === "heading" ? `heading_${element.tag}` : element.kind;
+}
+
+export function styleTokens(page: RenderedPage): readonly string[] {
+  return [
+    ...new Set(
+      page.elements
+        .filter((element) => element.kind !== "image")
+        .flatMap((element) =>
+          Object.entries(element.style).map(
+            ([property, value]) =>
+              `${elementLabel(element)}:${property}=${styleValue(property, value)}`
+          )
+        )
+    ),
+  ].sort();
+}
+
+function bin(value: number): string {
+  return (Math.round(Math.max(0, Math.min(1, value)) * 10) / 10).toFixed(1);
+}
+
+export function layoutTokens(page: RenderedPage): readonly string[] {
+  return [
+    ...new Set(
+      page.elements
+        .filter((element) => element.kind !== "image")
+        .flatMap((element) => [
+          `${elementLabel(element)}:x=${bin(element.x)}`,
+          `${elementLabel(element)}:width=${bin(element.width)}`,
+        ])
+    ),
+  ].sort();
+}
+
+function imageCount(page: RenderedPage): number {
+  return page.elements.filter((element) => element.kind === "image").length;
+}
+
+function meanOf(values: readonly (number | null)[]): number | null {
+  const present = values.filter((value): value is number => value !== null);
+  return present.length === 0
+    ? null
+    : present.reduce((sum, value) => sum + value, 0) / present.length;
+}
+
+export function channelScores(metrics: WikiReconstructMetrics): GridChannels {
+  return Object.fromEntries(
+    GRID_CHANNELS.map((channel) => [
+      channel,
+      meanOf(
+        GRID_ROWS.filter((row) => row.channel === channel).map(
+          (row) => metrics[row.metric]
+        )
+      ),
+    ])
+  ) as GridChannels;
+}
+
 export function gradePage({
   candidate,
   reference,
@@ -291,7 +637,12 @@ export function gradePage({
   retrievalLeakedUrls = [],
   retrievedUrlCount = 0,
   referenceRevisionId,
+  rendered,
 }: {
+  readonly rendered?: {
+    readonly candidate: RenderedPage;
+    readonly reference: RenderedPage;
+  };
   readonly candidate: PageStructure;
   readonly reference: PageStructure;
   readonly leakedUrls: readonly string[];
@@ -359,17 +710,38 @@ export function gradePage({
     figure_count_ratio: ratio(candCounts.figures, refCounts.figures),
     table_count_ratio: ratio(candCounts.tables, refCounts.tables),
     style_feature_f1: setF1(candidate.styleFeatures, reference.styleFeatures),
+    image_count_ratio:
+      rendered === undefined
+        ? null
+        : ratio(imageCount(rendered.candidate), imageCount(rendered.reference)),
+    style_token_f1:
+      rendered === undefined
+        ? null
+        : setF1(
+            styleTokens(rendered.candidate),
+            styleTokens(rendered.reference)
+          ),
+    layout_token_f1:
+      rendered === undefined
+        ? null
+        : setF1(
+            layoutTokens(rendered.candidate),
+            layoutTokens(rendered.reference)
+          ),
   };
   const wikipediaLeak = leakedUrls.length > 0;
   const retrievalLeak = retrievalLeakedUrls.length > 0;
-  const mean =
-    WIKI_RECONSTRUCT_METRIC_NAMES.reduce(
-      (sum, name) => sum + metrics[name],
-      0
-    ) / WIKI_RECONSTRUCT_METRIC_NAMES.length;
+  const channels = channelScores(metrics);
+  const mean = meanOf(GRID_CHANNELS.map((channel) => channels[channel])) ?? 0;
   return {
     overall: wikipediaLeak || retrievalLeak ? 0 : mean,
     metrics,
+    channels,
+    rendered: rendered !== undefined,
+    candidateStyleTokens:
+      rendered === undefined ? [] : [...styleTokens(rendered.candidate)],
+    referenceStyleTokens:
+      rendered === undefined ? [] : [...styleTokens(rendered.reference)],
     wikipediaLeak,
     leakedUrls: [...leakedUrls],
     retrievalLeak,
