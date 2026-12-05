@@ -23,6 +23,8 @@ export const PROXY_SEARCH_ENGINE = "exa";
 export const PROXY_SEARCH_MODEL = "openai/gpt-4.1-mini";
 export const PROXY_MAX_TURNS = 40;
 export const PROXY_MAX_FETCH_CHARS = 20_000;
+export const PROXY_FINAL_ANSWER_NUDGE =
+  "Stop researching. Write the complete HTML article now as your final answer, without calling any tools.";
 const PROXY_FETCH_TIMEOUT_MS = 20_000;
 const PROXY_MAX_REDIRECTS = 5;
 const PROXY_MAX_LINKS = 60;
@@ -372,8 +374,13 @@ export function makeProxiedSearchSolver(
       const calls: ProxyToolCall[] = [];
       let generationTimeMs = 0;
       let text = "";
+      let nudged = false;
       for (let turn = 0; turn < PROXY_MAX_TURNS; turn += 1) {
         const finalTurn = turn === PROXY_MAX_TURNS - 1;
+        if (finalTurn && !nudged) {
+          input.push(responsesMessage("user", PROXY_FINAL_ANSWER_NUDGE));
+          nudged = true;
+        }
         const result = yield* generate(
           definedValues({
             model: options.model,
@@ -402,7 +409,12 @@ export function makeProxiedSearchSolver(
         usages.push(result.usage);
         text = result.text;
         if (result.functionCalls.length === 0) {
-          break;
+          if (text.trim() !== "" || nudged) {
+            break;
+          }
+          input.push(responsesMessage("user", PROXY_FINAL_ANSWER_NUDGE));
+          nudged = true;
+          continue;
         }
         for (const call of result.functionCalls) {
           const key = call.name === "web_fetch" ? "url" : "query";

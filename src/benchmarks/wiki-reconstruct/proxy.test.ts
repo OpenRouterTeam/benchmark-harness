@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { WIKIPEDIA_EXCLUDED_DOMAINS } from "./blocklist";
+import { WIKIPEDIA_EXCLUDED_DOMAINS, retrievedUrls } from "./blocklist";
 import {
   fetchRefusal,
   formatSearchResults,
@@ -95,5 +95,21 @@ describe("harness retrieval proxy", () => {
     );
     expect(text).not.toContain("model prose");
     expect(rawSearchResults([{ type: "message" }])).toBeUndefined();
+  });
+
+  test("model-authored fetch requests are not counted as retrieved", () => {
+    const items = [
+      {
+        type: "function_call",
+        name: "web_fetch",
+        arguments: '{"url":"https://en.wikipedia.org/wiki/X"}',
+      },
+      {
+        type: "function_call_output",
+        output: "Error: this domain is blocked for this task",
+      },
+      { type: "function_call_output", output: "see https://apnews.com/a" },
+    ];
+    expect(retrievedUrls(items)).toEqual(["https://apnews.com/a"]);
   });
 });

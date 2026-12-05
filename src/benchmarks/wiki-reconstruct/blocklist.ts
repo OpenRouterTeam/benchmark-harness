@@ -71,7 +71,8 @@ export function retrievedUrls(items: readonly unknown[]): readonly string[] {
         typeof item === "object" &&
         item !== null &&
         "type" in item &&
-        item.type !== "message"
+        item.type !== "message" &&
+        item.type !== "function_call"
     )
     .flatMap((item) => JSON.stringify(item).match(URL_PATTERN) ?? []);
   return [...new Set(urls)].sort();
