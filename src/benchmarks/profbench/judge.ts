@@ -179,7 +179,7 @@ function makeDecisionsSolverLayer(
               instructions,
             }).pipe(
               mapError(toModelError),
-              timeoutMs === undefined
+              timeoutMs === undefined || timeoutMs <= 0
                 ? identity
                 : timeoutOrElse({
                     duration: `${timeoutMs} millis`,
