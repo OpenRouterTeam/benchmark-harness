@@ -29,7 +29,13 @@ import {
   sectionTypeOf,
 } from "./extract";
 import { CANDIDATE_HTML, REFERENCE_HTML } from "./fixtures";
-import { GRID_ROWS, gradePage, headingSimilarity, ratio, setF1 } from "./score";
+import {
+  GRID_ROWS,
+  gradePage,
+  headingSimilarity,
+  ratio,
+  setF1,
+} from "./score";
 import { repeatedPhrases, tokenize, topTerms } from "./text";
 
 const target = JSON.stringify({
