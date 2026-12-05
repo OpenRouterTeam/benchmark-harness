@@ -163,20 +163,10 @@ function makeDecisionsSolverLayer(
   model: string,
   target: DecisionsTarget,
   options: {
-    readonly endpointId?: string;
     readonly timeoutMs?: number;
     readonly retry?: RetryConfig;
   }
-): Layer<Solver, Error, HttpClient.HttpClient> {
-  if (options.endpointId !== undefined) {
-    return layerEffect(Solver)(
-      fail(
-        new Error(
-          "profbench_judge decisions solver does not support endpointId"
-        )
-      )
-    );
-  }
+): Layer<Solver, never, HttpClient.HttpClient> {
   const { timeoutMs } = options;
   return layerEffect(Solver)(
     gen(function* () {
@@ -332,7 +322,6 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
           config.model,
           definedValues({ apiKey: input.apiKey, baseUrl: input.baseUrl }),
           definedValues({
-            endpointId: config.endpointId,
             timeoutMs: config.timeoutMs,
             retry: input.modelRetry,
           })
