@@ -1,11 +1,28 @@
 import { describe, expect, test } from "bun:test";
 
+import { provide, runPromise, succeed } from "effect/Effect";
+import { mergeAll } from "effect/Layer";
+
+import {
+  noopCheckpointLayer,
+  noopProgressLayer,
+} from "../../../test/helpers/noop-progress-layer";
+import { initialTaskState } from "../../harness/core";
+import type {
+  ResponsesResult,
+  ResponsesService,
+} from "../../providers/responses-client";
+import { SEARCH_SOLVER_METADATA_KEY } from "../search/core/solver";
 import { WIKIPEDIA_EXCLUDED_DOMAINS, retrievedUrls } from "./blocklist";
 import {
+  PROXY_FINAL_ANSWER_NUDGE,
+  PROXY_MAX_TURNS,
+  SEARCH_PAGE_REFUSAL,
   fetchRefusal,
   formatSearchResults,
   htmlToReadable,
   rawSearchResults,
+  makeProxiedSearchSolver,
   stripBlockedUrls,
 } from "./proxy";
 
@@ -111,5 +128,122 @@ describe("harness retrieval proxy", () => {
       { type: "function_call_output", output: "see https://apnews.com/a" },
     ];
     expect(retrievedUrls(items)).toEqual(["https://apnews.com/a"]);
+  });
+
+  test("refuses Wikimedia sister projects", () => {
+    for (const url of [
+      "https://en.wikinews.org/wiki/Paris_2024",
+      "https://en.wikiquote.org/wiki/X",
+      "https://en.wikisource.org/wiki/X",
+      "https://en.wiktionary.org/wiki/x",
+      "https://www.mediawiki.org/wiki/API",
+    ]) {
+      expect(fetchRefusal(url, EXCLUDED)).toBe(
+        "this domain is blocked for this task"
+      );
+    }
+  });
+
+  test("refuses search engine result pages", () => {
+    for (const url of [
+      "https://www.bing.com/search?q=Paris+2024",
+      "https://www.bing.com/search?q=x&format=rss",
+      "https://html.duckduckgo.com/html/?q=Paris+2024",
+      "https://lite.duckduckgo.com/lite/?q=x",
+      "https://www.google.com/search?q=x",
+      "https://www.google.co.uk/search?q=x",
+      "https://search.yahoo.com/search?p=x",
+      "https://search.brave.com/search?q=x",
+      "https://yandex.ru/search/?text=x",
+      "https://www.baidu.com/s?wd=x",
+      "https://www.startpage.com/do/search?q=x",
+    ]) {
+      expect(fetchRefusal(url, EXCLUDED)).toBe(SEARCH_PAGE_REFUSAL);
+    }
+    expect(
+      fetchRefusal("https://www.bbc.com/sport/search-results", EXCLUDED)
+    ).toBeUndefined();
+    expect(
+      fetchRefusal("https://www.baidu.com/sports", EXCLUDED)
+    ).toBeUndefined();
+  });
+
+  test("trace records tool outputs, turns and the nudge", async () => {
+    const replies: Partial<ResponsesResult>[] = [
+      {
+        output: [
+          {
+            type: "function_call",
+            id: "fc-1",
+            call_id: "call-1",
+            name: "web_fetch",
+            arguments: JSON.stringify({
+              url: "https://www.bing.com/search?q=Paris",
+            }),
+            status: "completed",
+          },
+        ],
+      },
+      { text: "" },
+      {
+        output: [
+          {
+            type: "message",
+            id: "m-1",
+            role: "assistant",
+            status: "completed",
+            content: [
+              { type: "output_text", text: "<html></html>", annotations: [] },
+            ],
+          },
+        ],
+      },
+    ];
+    const sent: unknown[] = [];
+    const service: ResponsesService = {
+      send: (body) => {
+        sent.push(body);
+        return succeed({
+          id: "r",
+          model: "m",
+          status: "completed",
+          output: [],
+          usage: null,
+          text: "",
+          generationId: "g",
+          provider: "p",
+          generationTimeMs: 0,
+          ...replies[sent.length - 1],
+        } as ResponsesResult);
+      },
+    };
+    const solver = makeProxiedSearchSolver(
+      service,
+      { model: "m", lane: { engine: "exa" } } as never,
+      EXCLUDED
+    );
+    const state = await runPromise(
+      solver(
+        initialTaskState({ id: "s", input: "Write it.", target: { text: "" } })
+      ).pipe(provide(mergeAll(noopProgressLayer, noopCheckpointLayer)))
+    );
+    expect(state.output?.completion).toBe("<html></html>");
+    expect(JSON.stringify(sent[2])).toContain(PROXY_FINAL_ANSWER_NUDGE);
+    expect(state.sample.metadata?.[SEARCH_SOLVER_METADATA_KEY]).toMatchObject({
+      turns: 3,
+      maxTurns: PROXY_MAX_TURNS,
+      nudgeFired: true,
+      nudgeTurn: 3,
+      nudgeReason: "empty_answer",
+      toolCalls: [
+        {
+          turn: 1,
+          name: "web_fetch",
+          argument: "https://www.bing.com/search?q=Paris",
+          refused: true,
+          output: `Error: ${SEARCH_PAGE_REFUSAL}`,
+        },
+      ],
+    });
   });
 });

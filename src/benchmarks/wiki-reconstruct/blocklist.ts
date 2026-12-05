@@ -17,6 +17,17 @@ export const WIKIPEDIA_EXCLUDED_DOMAINS = [
   "en-academic.com",
   "dictionary.sensagent.com",
   "wikiversus.com",
+  "wikinews.org",
+  "wikiquote.org",
+  "wikisource.org",
+  "wikibooks.org",
+  "wikiversity.org",
+  "wikivoyage.org",
+  "wiktionary.org",
+  "wikifunctions.org",
+  "wikispecies.org",
+  "mediawiki.org",
+  "wikimediafoundation.org",
 ] as const;
 
 const URL_PATTERN = /https?:\/\/[^\s"'<>\\)\]]+/giu;

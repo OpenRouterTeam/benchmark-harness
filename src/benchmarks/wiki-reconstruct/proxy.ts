@@ -90,6 +90,38 @@ export function stripBlockedUrls(
 const PRIVATE_HOST =
   /^(?:localhost|.*\.local|.*\.internal|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[?::1\]?|\[?f[cd][0-9a-f]*:.*)$/iu;
 
+export const BLOCKED_DOMAIN_REFUSAL = "this domain is blocked for this task";
+export const SEARCH_PAGE_REFUSAL =
+  "search engine result pages cannot be fetched; use web_search";
+
+const SEARCH_RESULT_PAGES: readonly (readonly [RegExp, RegExp])[] = [
+  [
+    /(?:^|\.)bing\.com$/u,
+    /^\/(?:search|news\/search|images\/search|videos\/search)/u,
+  ],
+  [/(?:^|\.)google\.[a-z]{2,3}(?:\.[a-z]{2})?$/u, /^\/(?:search|url)\b/u],
+  [/(?:^|\.)duckduckgo\.com$/u, /^\//u],
+  [/(?:^|\.)search\.yahoo\.com$/u, /^\//u],
+  [/(?:^|\.)search\.brave\.com$/u, /^\//u],
+  [/(?:^|\.)search\.aol\.com$/u, /^\//u],
+  [/(?:^|\.)startpage\.com$/u, /^\//u],
+  [/(?:^|\.)qwant\.com$/u, /^\//u],
+  [/(?:^|\.)yandex\.[a-z]{2,3}$/u, /^\/search/u],
+  [/(?:^|\.)baidu\.com$/u, /^\/s$/u],
+  [/(?:^|\.)ecosia\.org$/u, /^\/search/u],
+  [/(?:^|\.)kagi\.com$/u, /^\/search/u],
+  [/(?:^|\.)mojeek\.com$/u, /^\/search/u],
+  [/(?:^|\.)ask\.com$/u, /^\/web/u],
+];
+
+export function isSearchResultPage(url: URL): boolean {
+  const host = url.hostname.toLowerCase();
+  return SEARCH_RESULT_PAGES.some(
+    ([hostPattern, pathPattern]) =>
+      hostPattern.test(host) && pathPattern.test(url.pathname)
+  );
+}
+
 export function fetchRefusal(
   url: string,
   excluded: readonly string[]
@@ -108,7 +140,10 @@ export function fetchRefusal(
     return "private or local hosts cannot be fetched";
   }
   if (isExcludedHost(host, excluded)) {
-    return "this domain is blocked for this task";
+    return BLOCKED_DOMAIN_REFUSAL;
+  }
+  if (isSearchResultPage(parsed)) {
+    return SEARCH_PAGE_REFUSAL;
   }
   return undefined;
 }
@@ -355,9 +390,28 @@ function parseArgument(raw: string, key: string): string | undefined {
 }
 
 export interface ProxyToolCall {
+  readonly turn: number;
   readonly name: string;
   readonly argument: string;
   readonly refused: boolean;
+  readonly output: string;
+}
+
+export type ProxyNudgeReason = "final_turn" | "empty_answer";
+
+export interface ProxyTrace {
+  readonly turns: number;
+  readonly maxTurns: number;
+  readonly nudgeFired: boolean;
+  readonly nudgeTurn: number | null;
+  readonly nudgeReason: ProxyNudgeReason | null;
+}
+
+export function isPolicyRefusal(output: string): boolean {
+  return (
+    output === `Error: ${BLOCKED_DOMAIN_REFUSAL}` ||
+    output === `Error: ${SEARCH_PAGE_REFUSAL}`
+  );
 }
 
 export function makeProxiedSearchSolver(
@@ -375,12 +429,18 @@ export function makeProxiedSearchSolver(
       let generationTimeMs = 0;
       let text = "";
       let nudged = false;
+      let nudgeTurn: number | null = null;
+      let nudgeReason: ProxyNudgeReason | null = null;
+      let turns = 0;
       for (let turn = 0; turn < PROXY_MAX_TURNS; turn += 1) {
         const finalTurn = turn === PROXY_MAX_TURNS - 1;
         if (finalTurn && !nudged) {
           input.push(responsesMessage("user", PROXY_FINAL_ANSWER_NUDGE));
           nudged = true;
+          nudgeTurn = turn + 1;
+          nudgeReason = "final_turn";
         }
+        turns = turn + 1;
         const result = yield* generate(
           definedValues({
             model: options.model,
@@ -414,6 +474,8 @@ export function makeProxiedSearchSolver(
           }
           input.push(responsesMessage("user", PROXY_FINAL_ANSWER_NUDGE));
           nudged = true;
+          nudgeTurn = turn + 2;
+          nudgeReason = "empty_answer";
           continue;
         }
         for (const call of result.functionCalls) {
@@ -432,9 +494,11 @@ export function makeProxiedSearchSolver(
             output = `Error: unknown tool ${call.name}`;
           }
           calls.push({
+            turn: turns,
             name: call.name,
             argument: argument ?? "",
-            refused: output.startsWith("Error: this domain is blocked"),
+            refused: isPolicyRefusal(output),
+            output,
           });
           input.push({
             type: "function_call_output",
@@ -447,6 +511,13 @@ export function makeProxiedSearchSolver(
         state,
         input,
         calls,
+        {
+          turns,
+          maxTurns: PROXY_MAX_TURNS,
+          nudgeFired: nudged,
+          nudgeTurn,
+          nudgeReason,
+        },
         text.trim(),
         usages,
         generationTimeMs
@@ -458,6 +529,7 @@ function completedProxyState(
   state: TaskState,
   items: readonly ResponsesInputItem[],
   calls: readonly ProxyToolCall[],
+  trace: ProxyTrace,
   text: string,
   usages: readonly (ModelUsage | undefined)[],
   generationTimeMs: number
@@ -470,6 +542,7 @@ function completedProxyState(
         [SEARCH_SOLVER_METADATA_KEY]: {
           retrieval: "harness_proxy",
           searchEngine: PROXY_SEARCH_ENGINE,
+          ...trace,
           toolCalls: calls,
         },
       },
