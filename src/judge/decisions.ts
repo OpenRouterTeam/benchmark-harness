@@ -3,6 +3,7 @@ import { fail, flatMap, gen, mapError, succeed } from "effect/Effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import * as Result from "effect/Result";
 
+import { definedValues } from "../internal/guards";
 import { parseSchema, z } from "../internal/zod";
 
 export const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
@@ -21,7 +22,43 @@ export interface DecisionChoiceQuestion {
 export class DecisionsError extends Error {
   readonly _tag = "DecisionsError";
   override readonly name = "DecisionsError";
+  readonly status: number | undefined;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
 }
+
+export interface DecisionNoulQuestion {
+  readonly type: "noul";
+  readonly instructions: string;
+}
+
+export interface DecisionsUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly totalCost?: number;
+}
+
+export type DecisionNoulAnswer =
+  | { readonly kind: "noul"; readonly probability: number }
+  | { readonly kind: "refusal" };
+
+const NoulResponseSchema = z.object({
+  answers: z.record(
+    z.string(),
+    z.discriminatedUnion("type", [
+      z.object({ type: z.literal("noul"), noul: z.number().min(0).max(1) }),
+      z.object({ type: z.literal("refusal") }),
+    ])
+  ),
+  usage: z.object({
+    input_tokens: z.number(),
+    output_tokens: z.number(),
+    cost: z.number().optional(),
+  }),
+});
 
 const DecisionsResponseSchema = z.object({
   answers: z.record(
@@ -36,23 +73,17 @@ export function decisionsUrl(baseUrl?: string): string {
   return new URL("../alpha/decisions", `${base}/`).toString();
 }
 
-export function decisionChoiceProbabilities(
+function postDecisions(
   client: HttpClient.HttpClient,
   target: DecisionsTarget,
-  model: string,
-  state: Readonly<Record<string, string>>,
-  question: DecisionChoiceQuestion
-): Effect<Readonly<Record<string, number>>, DecisionsError> {
+  body: Readonly<Record<string, unknown>>
+): Effect<unknown, DecisionsError> {
   const request = HttpClientRequest.post(decisionsUrl(target.baseUrl)).pipe(
     HttpClientRequest.setHeaders({
       Authorization: `Bearer ${target.apiKey}`,
       "Content-Type": "application/json",
     }),
-    HttpClientRequest.bodyJsonUnsafe({
-      model,
-      state,
-      questions: { level: question },
-    })
+    HttpClientRequest.bodyJsonUnsafe(body)
   );
   return client.execute(request).pipe(
     mapError(
@@ -65,25 +96,82 @@ export function decisionChoiceProbabilities(
           const text = yield* response.text.pipe(mapError(readError));
           return yield* fail(
             new DecisionsError(
-              `decisions HTTP ${response.status}: ${text.slice(0, 300)}`
+              `decisions HTTP ${response.status}: ${text.slice(0, 300)}`,
+              response.status
             )
           );
         }
-        const body: unknown = yield* response.json.pipe(mapError(readError));
-        const parsed = parseSchema(DecisionsResponseSchema, body);
-        if (Result.isFailure(parsed)) {
-          return yield* fail(
-            new DecisionsError("decisions response had no answers")
-          );
-        }
-        const level = parsed.success.answers["level"];
-        return level === undefined
-          ? yield* fail(
-              new DecisionsError("decisions response had no level answer")
-            )
-          : yield* succeed(level.probabilities);
+        const json: unknown = yield* response.json.pipe(mapError(readError));
+        return json;
       })
     )
+  );
+}
+
+export function decisionChoiceProbabilities(
+  client: HttpClient.HttpClient,
+  target: DecisionsTarget,
+  model: string,
+  state: Readonly<Record<string, string>>,
+  question: DecisionChoiceQuestion
+): Effect<Readonly<Record<string, number>>, DecisionsError> {
+  return postDecisions(client, target, {
+    model,
+    state,
+    questions: { level: question },
+  }).pipe(
+    flatMap((body) => {
+      const parsed = parseSchema(DecisionsResponseSchema, body);
+      if (Result.isFailure(parsed)) {
+        return fail(new DecisionsError("decisions response had no answers"));
+      }
+      const level = parsed.success.answers["level"];
+      return level === undefined
+        ? fail(new DecisionsError("decisions response had no level answer"))
+        : succeed(level.probabilities);
+    })
+  );
+}
+
+export function decisionNoul(
+  client: HttpClient.HttpClient,
+  target: DecisionsTarget,
+  model: string,
+  state: string,
+  question: DecisionNoulQuestion
+): Effect<
+  { readonly answer: DecisionNoulAnswer; readonly usage: DecisionsUsage },
+  DecisionsError
+> {
+  return postDecisions(client, target, {
+    model,
+    state,
+    questions: { answer: question },
+  }).pipe(
+    flatMap((body) => {
+      const parsed = parseSchema(NoulResponseSchema, body);
+      if (Result.isFailure(parsed)) {
+        return fail(
+          new DecisionsError("decisions response had no noul answer")
+        );
+      }
+      const answer = parsed.success.answers["answer"];
+      if (answer === undefined) {
+        return fail(new DecisionsError("decisions response had no answer"));
+      }
+      const { usage } = parsed.success;
+      return succeed({
+        answer:
+          answer.type === "noul"
+            ? { kind: "noul" as const, probability: answer.noul }
+            : { kind: "refusal" as const },
+        usage: definedValues({
+          inputTokens: usage.input_tokens,
+          outputTokens: usage.output_tokens,
+          totalCost: usage.cost,
+        }),
+      });
+    })
   );
 }
 
