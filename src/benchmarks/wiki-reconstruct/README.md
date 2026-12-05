@@ -23,7 +23,7 @@ bun run bench -- --benchmark search_wiki_reconstruct --model openai/gpt-4.1-mini
 
 ## Reference pages
 
-At dataset load time, the reference for each subject is fetched from the [MediaWiki parse API](https://www.mediawiki.org/wiki/API:Parsing_wikitext) (`action=parse`, redirects followed). The revision id that was scored is recorded in each sample's metadata and grade, so a run can be reproduced against the same revision later. Wikipedia text is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It is fetched at run time and is never stored in this repository.
+At dataset load time, the reference for each subject is fetched from the [MediaWiki parse API](https://www.mediawiki.org/wiki/API:Parsing_wikitext) (`action=parse`, redirects followed). The revision id that was scored is recorded in each sample's metadata and grade, so a run can be reproduced against the same revision later. The same revision is also fetched as the full skinned page (`/w/index.php?oldid=<rev>`) with its stylesheets inlined; the stylesheet hash is recorded as `reference_css_hash` because skin CSS is not pinned by revision. Wikipedia text is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It is fetched at run time and is never stored in this repository.
 
 ## Leak control
 
@@ -36,7 +36,9 @@ At dataset load time, the reference for each subject is fetched from the [MediaW
 
 Both pages go through the same HTML extractor. The extractor removes navboxes, hatnotes, edit links, and styles, splits the page into a lead and `h2`–`h4` sections, and classifies each section as `content`, `see_also`, `notes`, `references`, `bibliography`, `further_reading`, or `external_links`. It also collects reference-list URLs (normalized, with archive wrappers removed), inline citations, `/wiki/` link targets, infobox field labels, figures, and `wikitable`s.
 
-Each metric is in [0, 1]. `overall` is the unweighted mean of these metrics:
+Both pages are also rendered offline in headless Chrome (1280 px viewport; `WIKI_RECONSTRUCT_CHROME` sets the binary, default `google-chrome`). Each infobox, heading, paragraph, wikitable, figure, image, inline citation and reference item becomes a typed element with its section, relative x and width, whether it contains an image, and its computed style.
+
+Every metric is one row of `GRID_ROWS` in `score.ts`: a kind, a field, a comparator (`ratio`, `set_f1`, `multiset_f1`, `recall`, `aligned_pair_mean`), a region, and a channel. Each metric is in [0, 1]. Each channel (`structure`, `text`, `sources`, `style`, `layout`) is the mean of its rows, and `overall` is the mean of the channels. Rendered rows are `null` when rendering fails, `rendered` is then false, and the `style` and `layout` channels are left out of `overall`.
 
 | metric | definition |
 | --- | --- |
@@ -55,8 +57,11 @@ Each metric is in [0, 1]. `overall` is the unweighted mean of these metrics:
 | `phrase_f1` | F1 of the top-50 repeated 2–3-grams |
 | `number_f1` | F1 of the sets of numbers (years, counts, figures) |
 | `infobox_field_f1` | F1 of infobox field labels (0 when only one page has an infobox) |
-| `figure_count_ratio` | min/max of figure counts |
+| `figure_count_ratio` | min/max of counts of figures that contain an `img` |
 | `table_count_ratio` | min/max of `wikitable` counts |
 | `style_feature_f1` | F1 of the page layout features each page uses: infobox, lead, bold title in the lead, `h2`/`h3`/`h4` levels, figure, figcaption, wikitable, inline citations, reference list, and each end-matter section type |
+| `image_count_ratio` | min/max of rendered `img` counts |
+| `style_token_f1` | F1 of computed-style tokens per element kind (font size in 2 px bins, generic font family, bold or not, colour and background in 4-level RGB bins, float, borders, alignment, display) |
+| `layout_token_f1` | F1 of box tokens per element kind (relative x and width in 0.1 bins) |
 
 The per-sample grade also contains typed page counts for both pages and one row per reference content section: matched heading, word counts, length ratio, term recall, and score. A sample counts as correct when `overall` ≥ 0.5. The primary score is the mean `overall`.

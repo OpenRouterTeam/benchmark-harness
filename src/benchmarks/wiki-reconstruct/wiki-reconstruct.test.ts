@@ -29,7 +29,15 @@ import {
   sectionTypeOf,
 } from "./extract";
 import { CANDIDATE_HTML, REFERENCE_HTML } from "./fixtures";
-import { GRID_ROWS, gradePage, headingSimilarity, ratio, setF1 } from "./score";
+import {
+  GRID_ROWS,
+  gradePage,
+  headingSimilarity,
+  layoutTokens,
+  ratio,
+  setF1,
+  styleTokens,
+} from "./score";
 import { repeatedPhrases, tokenize, topTerms } from "./text";
 
 const target = JSON.stringify({
@@ -328,5 +336,76 @@ describe("registration", () => {
       reasoningEffort: "high",
     });
     expect(parsed.success).toBe(true);
+  });
+});
+
+describe("rendered rows", () => {
+  const element = (style: Record<string, string>, x: number) => ({
+    kind: "infobox" as const,
+    tag: "table",
+    section: 0,
+    hasImage: false,
+    x,
+    width: 0.25,
+    height: 300,
+    style,
+  });
+  const styled = {
+    rootWidth: 1000,
+    elements: [
+      element(
+        {
+          "font-family": '"Linux Libertine", Georgia, serif',
+          float: "right",
+          "background-color": "rgb(248, 249, 250)",
+        },
+        0.75
+      ),
+    ],
+  };
+  const plain = {
+    rootWidth: 1000,
+    elements: [
+      element(
+        {
+          "font-family": '"Times New Roman"',
+          float: "none",
+          "background-color": "rgba(0, 0, 0, 0)",
+        },
+        0
+      ),
+    ],
+  };
+
+  test("style and layout tokens are typed per element kind", () => {
+    expect(styleTokens(styled)).toEqual([
+      "infobox:background-color=333",
+      "infobox:float=right",
+      "infobox:font-family=serif",
+    ]);
+    expect(layoutTokens(plain)).toEqual(["infobox:width=0.3", "infobox:x=0.0"]);
+  });
+
+  test("rendering adds style and layout channels to overall", () => {
+    const page = extractPage(REFERENCE_HTML, "Example Person");
+    const same = gradePage({
+      candidate: page,
+      reference: page,
+      leakedUrls: [],
+      referenceRevisionId: 1,
+      rendered: { candidate: styled, reference: styled },
+    });
+    expect(same.rendered).toBe(true);
+    expect(same.channels.style).toBe(1);
+    const unstyled = gradePage({
+      candidate: page,
+      reference: page,
+      leakedUrls: [],
+      referenceRevisionId: 1,
+      rendered: { candidate: plain, reference: styled },
+    });
+    expect(unstyled.metrics.style_token_f1).toBe(0);
+    expect(unstyled.metrics.layout_token_f1).toBeCloseTo(0.5);
+    expect(unstyled.overall).toBeLessThan(same.overall);
   });
 });
