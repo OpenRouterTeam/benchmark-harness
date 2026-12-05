@@ -7,8 +7,11 @@ import type { Stream } from "effect/Stream";
 import { drop, flatMap, fromIterable, take } from "effect/Stream";
 
 import { resolveCacheStore } from "../../datasets/cache-store";
-import type { HfDatasetConfig } from "../../datasets/huggingface";
-import { makeHfPageFetcher, paginateHfRows } from "../../datasets/huggingface";
+import {
+  HfRowsResponseSchema,
+  makeHfPageFetcher,
+  paginateHfRows,
+} from "../../datasets/huggingface";
 import type { DatasetError, Sample } from "../../harness/core";
 import { ScoreValue } from "../../harness/core";
 import type { DatasetStreamOptions } from "../../harness/dataset";
@@ -49,6 +52,12 @@ const RecordSchema = z.object({
   grok4_response: z.string(),
   "r1-0528_response": z.string(),
   rubrics: z.array(CriterionRecordSchema).min(1),
+});
+
+const PageSchema = HfRowsResponseSchema.extend({
+  rows: z.array(
+    HfRowsResponseSchema.shape.rows.element.extend({ row: RecordSchema })
+  ),
 });
 
 export const ProfbenchCriterionSchema = z.object({
@@ -136,19 +145,20 @@ function makeProfbenchLayer(
   total: number,
   retryConfig?: RetryConfig
 ): Layer<Dataset> {
-  const config: HfDatasetConfig = {
+  const config = {
     dataset: PROFBENCH_DATASET,
     config: "default",
     split: "test",
-    pageSize: PROFBENCH_TASKS,
-    recordToSample: () => {
-      throw new Error("unused");
-    },
     ...definedValues({ retry: retryConfig }),
   };
   const makeService = gen(function* () {
     const client = yield* HttpClient.HttpClient;
-    const fetchPage = makeHfPageFetcher(config, client, resolveCacheStore());
+    const fetchPage = makeHfPageFetcher(
+      config,
+      client,
+      resolveCacheStore(),
+      PageSchema
+    );
     const stream = (
       opts?: DatasetStreamOptions
     ): Stream<Sample, DatasetError> => {

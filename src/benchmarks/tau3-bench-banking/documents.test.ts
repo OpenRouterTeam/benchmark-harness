@@ -7,13 +7,17 @@ import { join } from "node:path";
 import { provide, runPromise } from "effect/Effect";
 import { make as makeSemaphore } from "effect/Semaphore";
 
+import { resolveCacheStore } from "../../datasets/cache-store";
+import { encodeCacheKeySegment } from "../../datasets/local-cache";
 import { fetchHttpClientLayer } from "../../internal/http-client";
 import {
   ensureAllBankingDocuments,
+  ensureBankingDocuments,
   getAllBankingDocuments,
   getBankingDocument,
   seedBankingDocumentsCache,
 } from "./documents";
+import { BANKING_SOURCE_BASE_URL } from "./environment";
 
 const FIXTURE_DOC_001 = {
   id: "doc_bank_accounts_bank_accounts_(general)_001",
@@ -33,6 +37,7 @@ describe("Banking Documents", () => {
   const originalCacheEnv = {
     BENCH_DATASET_CACHE_DIR: process.env.BENCH_DATASET_CACHE_DIR,
     BENCH_DATASET_CACHE_BACKEND: process.env.BENCH_DATASET_CACHE_BACKEND,
+    BENCH_DATASET_CACHE_DISABLE: process.env.BENCH_DATASET_CACHE_DISABLE,
   };
   beforeEach(async () => {
     originalFetch = global.fetch;
@@ -40,6 +45,63 @@ describe("Banking Documents", () => {
     cacheDir = await mkdtemp(join(tmpdir(), "banking-docs-cache-"));
     process.env.BENCH_DATASET_CACHE_DIR = cacheDir;
     delete process.env.BENCH_DATASET_CACHE_BACKEND;
+    delete process.env.BENCH_DATASET_CACHE_DISABLE;
+  });
+  describe("ensureBankingDocuments", () => {
+    const document = FIXTURE_DOC_002;
+    const url = `${BANKING_SOURCE_BASE_URL}/documents/${document.id}.json`;
+    const key = `files/${encodeCacheKeySegment(url)}.json`;
+
+    it("does not cache an invalid document and reuses a recovered document", async () => {
+      const store = resolveCacheStore();
+      let body: unknown = { id: document.id, title: document.title };
+      let requests = 0;
+      global.fetch = async (input, init) => {
+        expect(new Request(input, init).url).toBe(url);
+        requests += 1;
+        return Response.json(body);
+      };
+      const semaphore = await runPromise(makeSemaphore(1));
+      const load = () =>
+        runPromise(
+          ensureBankingDocuments([document.id], semaphore).pipe(
+            provide(fetchHttpClientLayer)
+          )
+        );
+
+      await expect(load()).rejects.toThrow();
+      expect(await store.readJson(key)).toBeUndefined();
+      body = document;
+      await load();
+      expect(getBankingDocument(document.id)).toEqual(document);
+      expect(requests).toBe(2);
+
+      seedBankingDocumentsCache([]);
+      await load();
+      expect(getBankingDocument(document.id)).toEqual(document);
+      expect(requests).toBe(2);
+    });
+
+    it("refetches a cached document whose ID does not match the request", async () => {
+      const store = resolveCacheStore();
+      await store.writeJson(key, {
+        text: JSON.stringify({ ...document, id: "wrong-document" }),
+      });
+      const requestedUrls: string[] = [];
+      global.fetch = async (input, init) => {
+        requestedUrls.push(new Request(input, init).url);
+        return Response.json(document);
+      };
+      const semaphore = await runPromise(makeSemaphore(1));
+
+      await runPromise(
+        ensureBankingDocuments([document.id], semaphore).pipe(
+          provide(fetchHttpClientLayer)
+        )
+      );
+      expect(requestedUrls).toEqual([url]);
+      expect(getAllBankingDocuments()).toEqual([document]);
+    });
   });
   afterEach(async () => {
     global.fetch = originalFetch;

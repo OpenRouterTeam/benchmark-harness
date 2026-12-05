@@ -75,7 +75,7 @@ function hfTokenCacheSegment(hfToken: string): string {
 }
 
 function hfPageCacheKey(
-  config: HfDatasetConfig,
+  config: HfPageConfig,
   offset: number,
   length: number,
   hfToken: string,
@@ -133,18 +133,21 @@ export function resolveHfToken(): Effect<string, never> {
   );
 }
 
-export interface HfDatasetConfig {
+interface HfPageConfig {
   readonly dataset: string;
   readonly config: string;
   readonly split: string;
+  readonly retry?: RetryConfig;
+  readonly hfToken?: string;
+  readonly revision?: string;
+}
+
+export interface HfDatasetConfig extends HfPageConfig {
   readonly recordToSample: (
     record: Readonly<Record<string, unknown>>,
     index: number
   ) => Sample;
   readonly pageSize?: number;
-  readonly retry?: RetryConfig;
-  readonly hfToken?: string;
-  readonly revision?: string;
   readonly cacheStore?: CacheStore;
 }
 
@@ -178,10 +181,11 @@ export type HfPageFetcher = (
   length: number
 ) => Effect<HfRowsResponse, DatasetError>;
 
-export function makeHfPageFetcher(
-  config: HfDatasetConfig,
+export function makeHfPageFetcher<Config extends HfPageConfig>(
+  config: Config,
   client: HttpClient.HttpClient,
-  store: CacheStore
+  store: CacheStore,
+  schema: z.ZodType<HfRowsResponse> = HfRowsResponseSchema
 ): HfPageFetcher {
   const fetchRetry = hfFetchRetrySchedule(config.retry);
   const hfTokenOverride = config.hfToken;
@@ -205,17 +209,9 @@ export function makeHfPageFetcher(
         const maxAgeMs =
           explicitTtlMs ??
           (config.revision === undefined ? HF_CACHE_DEFAULT_TTL_MS : undefined);
-        const cached = yield* promise(() =>
-          store.readJson(
-            cacheKey,
-            maxAgeMs !== undefined ? { maxAgeMs } : undefined
-          )
-        );
+        const cached = yield* readCachedPage(store, cacheKey, schema, maxAgeMs);
         if (cached !== undefined) {
-          const cachedParsed = parseSchema(HfRowsResponseSchema, cached);
-          if (Result.isSuccess(cachedParsed)) {
-            return cachedParsed.success;
-          }
+          return cached;
         }
       }
       const fetched = yield* client
@@ -247,7 +243,10 @@ export function makeHfPageFetcher(
           result
         );
       if (Result.isFailure(fetched)) {
-        const stale = yield* readStalePage(store, cacheKey);
+        const stale =
+          cacheKey === undefined
+            ? undefined
+            : yield* readCachedPage(store, cacheKey, schema);
         if (stale === undefined) {
           return yield* fail(fetched.failure);
         }
@@ -258,7 +257,7 @@ export function makeHfPageFetcher(
         return stale;
       }
       const body = fetched.success;
-      const parsed = parseSchema(HfRowsResponseSchema, body);
+      const parsed = parseSchema(schema, body);
       if (Result.isFailure(parsed)) {
         return yield* fail(
           new DatasetError({
@@ -273,19 +272,20 @@ export function makeHfPageFetcher(
     });
 }
 
-function readStalePage(
+function readCachedPage(
   store: CacheStore,
-  cacheKey: string | undefined
+  cacheKey: string,
+  schema: z.ZodType<HfRowsResponse>,
+  maxAgeMs?: number
 ): Effect<HfRowsResponse | undefined> {
-  if (cacheKey === undefined) {
-    return succeed(undefined);
-  }
-  return promise(() => store.readJson(cacheKey)).pipe(
+  return promise(() =>
+    store.readJson(cacheKey, maxAgeMs !== undefined ? { maxAgeMs } : undefined)
+  ).pipe(
     map((cached) => {
       if (cached === undefined) {
         return undefined;
       }
-      const parsed = parseSchema(HfRowsResponseSchema, cached);
+      const parsed = parseSchema(schema, cached);
       return Result.isSuccess(parsed) ? parsed.success : undefined;
     })
   );

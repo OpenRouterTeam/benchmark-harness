@@ -6,7 +6,7 @@ import { HttpClient } from "effect/http";
 import * as Result from "effect/Result";
 
 import { definedValues, isRecord } from "../internal/guards";
-import { parseSchema, z } from "../internal/zod";
+import { firstZodIssueMessage, parseSchema, z } from "../internal/zod";
 import type { RetryConfig } from "../runtime/retry";
 import type { CacheStore } from "./cache-store";
 import { resolveCacheStore } from "./cache-store";
@@ -21,11 +21,14 @@ export class CachedFileError extends TaggedError("CachedFileError")<{
 
 export type CachedTextValidator = (text: string) => string | undefined;
 
-export interface CachedTextFileRequest {
+interface CachedFileRequest {
   readonly url: string;
   readonly retry?: RetryConfig;
   readonly cacheStore?: CacheStore;
   readonly hfToken?: string;
+}
+
+export interface CachedTextFileRequest extends CachedFileRequest {
   readonly validate?: CachedTextValidator;
 }
 
@@ -69,13 +72,20 @@ export function isRetryableCachedFileFailure(
   return error.status === 429 || (error.status ?? 0) >= 500;
 }
 
+function parseJsonText(text: string): Result.Result<unknown, string> {
+  return Result.mapError(
+    Result.try((): unknown => JSON.parse(text)),
+    () => "body is not valid JSON"
+  );
+}
+
 export function jsonTextValidator(
   expected: "object" | "array"
 ): CachedTextValidator {
   return (text) => {
-    const parsed = Result.try((): unknown => JSON.parse(text));
+    const parsed = parseJsonText(text);
     if (Result.isFailure(parsed)) {
-      return "body is not valid JSON";
+      return parsed.failure;
     }
     const value = parsed.success;
     if (expected === "array") {
@@ -129,6 +139,27 @@ function download(
 export function fetchCachedTextFile(
   request: CachedTextFileRequest
 ): Effect<string, CachedFileFailure, HttpClient.HttpClient> {
+  return fetchCachedFile(request, (text) => {
+    const invalid = request.validate?.(text);
+    return invalid === undefined ? Result.succeed(text) : Result.fail(invalid);
+  });
+}
+
+export function fetchCachedJsonFile<A>(
+  request: CachedFileRequest,
+  schema: z.ZodType<A>
+): Effect<A, CachedFileFailure, HttpClient.HttpClient> {
+  return fetchCachedFile(request, (text) =>
+    Result.flatMap(parseJsonText(text), (json) =>
+      Result.mapError(parseSchema(schema, json), firstZodIssueMessage)
+    )
+  );
+}
+
+function fetchCachedFile<A>(
+  request: CachedFileRequest,
+  parse: (text: string) => Result.Result<A, string>
+): Effect<A, CachedFileFailure, HttpClient.HttpClient> {
   return gen(function* () {
     const client = yield* HttpClient.HttpClient;
     const store = request.cacheStore ?? resolveCacheStore();
@@ -138,11 +169,11 @@ export function fetchCachedTextFile(
         CachedTextSchema,
         yield* promise(() => store.readJson(key))
       );
-      if (
-        Result.isSuccess(cached) &&
-        request.validate?.(cached.success.text) === undefined
-      ) {
-        return cached.success.text;
+      if (Result.isSuccess(cached)) {
+        const parsed = parse(cached.success.text);
+        if (Result.isSuccess(parsed)) {
+          return parsed.success;
+        }
       }
     }
     const hfToken = request.hfToken ?? (yield* resolveHfToken());
@@ -155,17 +186,17 @@ export function fetchCachedTextFile(
         )
       )
     );
-    const invalid = request.validate?.(text);
-    if (invalid !== undefined) {
+    const parsed = parse(text);
+    if (Result.isFailure(parsed)) {
       return yield* fail(
         new CachedFileError({
-          message: `Invalid response for ${request.url}: ${invalid}`,
+          message: `Invalid response for ${request.url}: ${parsed.failure}`,
         })
       );
     }
     if (store.enabled) {
       yield* tryPromise(() => store.writeJson(key, { text })).pipe(ignore);
     }
-    return text;
+    return parsed.success;
   });
 }

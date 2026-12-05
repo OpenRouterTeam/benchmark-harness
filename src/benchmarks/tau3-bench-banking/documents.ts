@@ -2,15 +2,11 @@ import { TaggedError } from "effect/Data";
 import type { Effect } from "effect/Effect";
 import { fail, forEach, gen, succeed } from "effect/Effect";
 import type { HttpClient, HttpClientError } from "effect/http";
-import * as Result from "effect/Result";
 import type { Semaphore } from "effect/Semaphore";
 
 import type { CachedFileError } from "../../datasets/cached-file";
-import {
-  fetchCachedTextFile,
-  jsonTextValidator,
-} from "../../datasets/cached-file";
-import { parseSchema, z } from "../../internal/zod";
+import { fetchCachedJsonFile } from "../../datasets/cached-file";
+import { z } from "../../internal/zod";
 import {
   BANKING_SOURCE_BASE_URL,
   BANKING_SOURCE_REVISION,
@@ -26,7 +22,7 @@ interface DocumentListingEntry {
   readonly name: string;
 }
 
-const BankingDocumentSchema: z.ZodType<BankingDocument> = z.object({
+const BankingDocumentSchema = z.object({
   id: z.string(),
   title: z.string(),
   content: z.string(),
@@ -55,7 +51,7 @@ export function ensureBankingDocuments(
   fetchLock: Semaphore
 ): Effect<
   void,
-  DocumentFetchError | CachedFileError | HttpClientError.HttpClientError,
+  CachedFileError | HttpClientError.HttpClientError,
   HttpClient.HttpClient
 > {
   if (docIds.every((id) => BANKING_DOCUMENTS_CACHE.has(id))) {
@@ -93,20 +89,11 @@ export function ensureAllBankingDocuments(
       if (isFullCorpusCached) {
         return;
       }
-      const listingText = yield* fetchCachedTextFile({
-        url: DOCUMENT_LISTING_URL,
-        validate: jsonTextValidator("array"),
-      });
-      const listingJson: unknown = JSON.parse(listingText);
-      const listingResult = parseSchema(DocumentListingSchema, listingJson);
-      if (Result.isFailure(listingResult)) {
-        return yield* fail(
-          new DocumentFetchError({
-            message: `Invalid banking document listing: ${listingResult.failure.message}`,
-          })
-        );
-      }
-      const missingEntries = listingResult.success.filter((entry) => {
+      const listing = yield* fetchCachedJsonFile(
+        { url: DOCUMENT_LISTING_URL },
+        DocumentListingSchema
+      );
+      const missingEntries = listing.filter((entry) => {
         const id = entry.name.replace(/\.json$/u, "");
         return entry.name.endsWith(".json") && !BANKING_DOCUMENTS_CACHE.has(id);
       });
@@ -122,7 +109,7 @@ export function ensureAllBankingDocuments(
         BANKING_DOCUMENTS_CACHE.set(document.id, document);
       }
       const orderedDocuments: BankingDocument[] = [];
-      for (const entry of listingResult.success) {
+      for (const entry of listing) {
         if (!entry.name.endsWith(".json")) {
           continue;
         }
@@ -183,23 +170,11 @@ function fetchBankingDocument(
   id: string
 ): Effect<
   BankingDocument,
-  DocumentFetchError | CachedFileError | HttpClientError.HttpClientError,
+  CachedFileError | HttpClientError.HttpClientError,
   HttpClient.HttpClient
 > {
-  return gen(function* () {
-    const text = yield* fetchCachedTextFile({
-      url: bankingDocumentUrl(id),
-      validate: jsonTextValidator("object"),
-    });
-    const json: unknown = JSON.parse(text);
-    const parseResult = parseSchema(BankingDocumentSchema, json);
-    if (Result.isFailure(parseResult)) {
-      return yield* fail(
-        new DocumentFetchError({
-          message: `Invalid document schema for ${id}: ${parseResult.failure.message}`,
-        })
-      );
-    }
-    return parseResult.success;
-  });
+  return fetchCachedJsonFile(
+    { url: bankingDocumentUrl(id) },
+    BankingDocumentSchema.extend({ id: z.literal(id) })
+  );
 }

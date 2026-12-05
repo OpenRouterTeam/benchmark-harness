@@ -1,6 +1,22 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtemp, rm, utimes } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { profbenchJudgeSamples, profbenchReportSamples } from "./dataset";
+import { flatMap, provide, runPromise } from "effect/Effect";
+import { runCollect } from "effect/Stream";
+
+import { resolveCacheStore } from "../../datasets/cache-store";
+import { encodeCacheKeySegment } from "../../datasets/local-cache";
+import { Dataset } from "../../harness/dataset";
+import {
+  makeProfbenchDatasetLayer,
+  makeProfbenchJudgeDatasetLayer,
+  PROFBENCH_DATASET,
+  PROFBENCH_TASKS,
+  profbenchJudgeSamples,
+  profbenchReportSamples,
+} from "./dataset";
 
 const ROW = {
   task_id: "Fin-0",
@@ -28,6 +44,112 @@ const ROW = {
     },
   ],
 };
+
+function page(row: Readonly<Record<string, unknown>>) {
+  return { rows: [{ row_idx: 0, row }], num_rows_total: 1 };
+}
+
+describe("ProfBench dataset cache", () => {
+  const cacheEnv = {
+    BENCH_DATASET_CACHE_DIR: process.env.BENCH_DATASET_CACHE_DIR,
+    BENCH_DATASET_CACHE_BACKEND: process.env.BENCH_DATASET_CACHE_BACKEND,
+    BENCH_DATASET_CACHE_DISABLE: process.env.BENCH_DATASET_CACHE_DISABLE,
+    BENCH_HF_CACHE_TTL_MS: process.env.BENCH_HF_CACHE_TTL_MS,
+    HF_TOKEN: process.env.HF_TOKEN,
+  };
+  const key = join(
+    "hf",
+    "anon",
+    encodeCacheKeySegment(PROFBENCH_DATASET),
+    "default",
+    "test",
+    "HEAD",
+    `0-${PROFBENCH_TASKS}.json`
+  );
+  let cacheDir: string;
+  let originalFetch: typeof fetch;
+
+  beforeEach(async () => {
+    originalFetch = globalThis.fetch;
+    cacheDir = await mkdtemp(join(tmpdir(), "profbench-cache-"));
+    process.env.BENCH_DATASET_CACHE_DIR = cacheDir;
+    process.env.BENCH_DATASET_CACHE_BACKEND = "disk";
+    delete process.env.BENCH_DATASET_CACHE_DISABLE;
+    delete process.env.BENCH_HF_CACHE_TTL_MS;
+    delete process.env.HF_TOKEN;
+  });
+
+  afterEach(async () => {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of Object.entries(cacheEnv)) {
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = value;
+      }
+    }
+    await rm(cacheDir, { recursive: true, force: true });
+  });
+
+  const load = (layer: ReturnType<typeof makeProfbenchDatasetLayer>) =>
+    runPromise(
+      Dataset.pipe(
+        flatMap((dataset) => runCollect(dataset.stream({ start: 0, end: 1 }))),
+        provide(layer)
+      )
+    );
+
+  it("does not cache invalid rows and serves the recovered page to both benchmarks", async () => {
+    const store = resolveCacheStore();
+    let body = page({ task_id: ROW.task_id });
+    let requests = 0;
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(new Request(input, init).url);
+      expect(url.pathname).toBe("/rows");
+      expect(url.searchParams.get("dataset")).toBe(PROFBENCH_DATASET);
+      requests += 1;
+      return Response.json(body);
+    };
+
+    await expect(load(makeProfbenchDatasetLayer())).rejects.toThrow();
+    expect(await store.readJson(key)).toBeUndefined();
+    body = page(ROW);
+    expect(await load(makeProfbenchDatasetLayer())).toEqual(
+      profbenchReportSamples(ROW)
+    );
+    expect(await load(makeProfbenchJudgeDatasetLayer())).toEqual(
+      profbenchJudgeSamples(ROW).slice(0, 1)
+    );
+    expect(requests).toBe(2);
+  });
+
+  it.each(["fresh", "stale"])(
+    "ignores an invalid %s cached page even when the refresh fails",
+    async (freshness) => {
+      const store = resolveCacheStore();
+      await store.writeJson(key, page({ task_id: ROW.task_id }));
+      if (freshness === "stale") {
+        await utimes(join(cacheDir, key), 0, 0);
+      }
+      let origin = new Response("Unavailable", { status: 503 });
+      let requests = 0;
+      globalThis.fetch = async () => {
+        requests += 1;
+        return origin;
+      };
+
+      await expect(
+        load(makeProfbenchDatasetLayer({ maxRetries: 0 }))
+      ).rejects.toThrow("HF /rows request failed");
+      expect(requests).toBe(1);
+      origin = Response.json(page(ROW));
+      expect(await load(makeProfbenchDatasetLayer())).toEqual(
+        profbenchReportSamples(ROW)
+      );
+      expect(requests).toBe(2);
+    }
+  );
+});
 
 describe("profbenchReportSamples", () => {
   it("maps weight classes to upstream scales", () => {
