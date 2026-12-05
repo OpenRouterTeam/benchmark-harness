@@ -9,6 +9,8 @@ import {
   tokenize,
   topTerms,
 } from "./text";
+import type { StyledPair } from "./visual";
+import { renderedStyleF1, styleSignature } from "./visual";
 
 export const KEY_TERM_COUNT = 50;
 export const PHRASE_COUNT = 50;
@@ -34,6 +36,7 @@ export const WIKI_RECONSTRUCT_METRIC_NAMES = [
   "figure_count_ratio",
   "table_count_ratio",
   "style_feature_f1",
+  "rendered_style_f1",
 ] as const;
 
 export type WikiReconstructMetricName =
@@ -41,11 +44,17 @@ export type WikiReconstructMetricName =
 
 const unit = z.number().min(0).max(1);
 
-export const WikiReconstructMetricsSchema = z.object(
-  Object.fromEntries(
-    WIKI_RECONSTRUCT_METRIC_NAMES.map((name) => [name, unit])
-  ) as Record<WikiReconstructMetricName, typeof unit>
-);
+export const WikiReconstructMetricsSchema = z.object({
+  ...(Object.fromEntries(
+    WIKI_RECONSTRUCT_METRIC_NAMES.filter(
+      (name) => name !== "rendered_style_f1"
+    ).map((name) => [name, unit])
+  ) as Record<
+    Exclude<WikiReconstructMetricName, "rendered_style_f1">,
+    typeof unit
+  >),
+  rendered_style_f1: unit.nullable(),
+});
 
 export type WikiReconstructMetrics = z.infer<
   typeof WikiReconstructMetricsSchema
@@ -90,6 +99,9 @@ export const WikiReconstructGradeSchema = z.object({
   retrievedUrlCount: z.number().int().min(0),
   candidateStyleFeatures: z.array(z.string()),
   referenceStyleFeatures: z.array(z.string()),
+  rendered: z.boolean(),
+  candidateStyleSignature: z.array(z.string()),
+  referenceStyleSignature: z.array(z.string()),
   referenceRevisionId: z.number().int().nullable(),
   candidate: PageCountsSchema,
   reference: PageCountsSchema,
@@ -291,7 +303,12 @@ export function gradePage({
   retrievalLeakedUrls = [],
   retrievedUrlCount = 0,
   referenceRevisionId,
+  rendered,
 }: {
+  readonly rendered?: {
+    readonly candidate: StyledPair;
+    readonly reference: StyledPair;
+  };
   readonly candidate: PageStructure;
   readonly reference: PageStructure;
   readonly leakedUrls: readonly string[];
@@ -299,6 +316,10 @@ export function gradePage({
   readonly retrievedUrlCount?: number;
   readonly referenceRevisionId: number | null;
 }): WikiReconstructGrade {
+  const candidateSignature =
+    rendered === undefined ? [] : styleSignature(rendered.candidate);
+  const referenceSignature =
+    rendered === undefined ? [] : styleSignature(rendered.reference);
   const candCounts = countsOf(candidate);
   const refCounts = countsOf(reference);
   const refTokens = tokenize(reference.text);
@@ -359,14 +380,18 @@ export function gradePage({
     figure_count_ratio: ratio(candCounts.figures, refCounts.figures),
     table_count_ratio: ratio(candCounts.tables, refCounts.tables),
     style_feature_f1: setF1(candidate.styleFeatures, reference.styleFeatures),
+    rendered_style_f1:
+      rendered === undefined
+        ? null
+        : renderedStyleF1(candidateSignature, referenceSignature),
   };
   const wikipediaLeak = leakedUrls.length > 0;
   const retrievalLeak = retrievalLeakedUrls.length > 0;
-  const mean =
-    WIKI_RECONSTRUCT_METRIC_NAMES.reduce(
-      (sum, name) => sum + metrics[name],
-      0
-    ) / WIKI_RECONSTRUCT_METRIC_NAMES.length;
+  const present = WIKI_RECONSTRUCT_METRIC_NAMES.flatMap((name) => {
+    const value = metrics[name];
+    return value === null ? [] : [value];
+  });
+  const mean = present.reduce((sum, value) => sum + value, 0) / present.length;
   return {
     overall: wikipediaLeak || retrievalLeak ? 0 : mean,
     metrics,
@@ -377,6 +402,9 @@ export function gradePage({
     retrievedUrlCount,
     candidateStyleFeatures: [...candidate.styleFeatures],
     referenceStyleFeatures: [...reference.styleFeatures],
+    rendered: rendered !== undefined,
+    candidateStyleSignature: [...candidateSignature],
+    referenceStyleSignature: [...referenceSignature],
     referenceRevisionId,
     candidate: candCounts,
     reference: refCounts,

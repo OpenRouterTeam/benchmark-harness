@@ -246,6 +246,13 @@ async function renderWithChrome(html: string): Promise<unknown> {
   }
 }
 
+export function stripStyles(html: string): string {
+  return html
+    .replaceAll(/<style\b[\s\S]*?<\/style>/giu, "")
+    .replaceAll(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/giu, "")
+    .replaceAll(/\sstyle=("[^"]*"|'[^']*')/giu, "");
+}
+
 export async function renderPage(
   html: string
 ): Promise<Result.Result<RenderedPage, string>> {
@@ -253,7 +260,7 @@ export async function renderPage(
   try {
     const value = await Promise.race([
       renderWithChrome(html),
-      new Promise<never>((_, reject) => {
+      new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error("render timed out")),
           RENDER_TIMEOUT_MS

@@ -1,5 +1,10 @@
 import type { Effect } from "effect/Effect";
-import { map as effectMap, succeed } from "effect/Effect";
+import {
+  flatMap as effectFlatMap,
+  map as effectMap,
+  promise,
+  succeed,
+} from "effect/Effect";
 import * as Result from "effect/Result";
 
 import type { Score, Target, TaskState } from "../../harness/core";
@@ -14,16 +19,19 @@ import { BENCHMARK_LEAK_EXCLUDED_DOMAINS } from "../search/core/blocklist";
 import type { SearchSolverOptions } from "../search/core/solver";
 import type { Benchmark, BenchmarkPrimaryScore } from "../types";
 import { leakedUrls, mergeExcludedDomains, retrievedUrls } from "./blocklist";
+import type { WikiTarget } from "./dataset";
 import { makeWikiReconstructDatasetLayer, WikiTargetSchema } from "./dataset";
 import { extractHtmlDocument, extractPage } from "./extract";
 import { WIKI_RECONSTRUCT_INSTRUCTIONS } from "./prompts";
 import { makeProxiedSearchSolver } from "./proxy";
+import { renderPage, stripStyles } from "./render";
 import type { WikiReconstructGrade } from "./score";
 import {
   gradePage,
   WIKI_RECONSTRUCT_METRIC_NAMES,
   WikiReconstructGradeSchema,
 } from "./score";
+import type { StyledPair } from "./visual";
 
 export const WIKI_RECONSTRUCT_BENCHMARK_ID = WIKI_RECONSTRUCT_META.id;
 
@@ -38,20 +46,60 @@ const TrajectoryGradeSchema = z.object({
   grade: WikiReconstructGradeSchema,
 });
 
-export function gradeCompletion(
-  completion: string,
-  targetText: string,
-  responseItems: readonly unknown[] = []
-): Result.Result<WikiReconstructGrade, string> {
+export interface RenderedPair {
+  readonly candidate: StyledPair;
+  readonly reference: StyledPair;
+}
+
+function parseTarget(targetText: string): Result.Result<WikiTarget, string> {
   const target = Result.try((): unknown => JSON.parse(targetText));
   if (Result.isFailure(target)) {
     return Result.fail("reference target is not valid JSON");
   }
   const parsed = parseSchema(WikiTargetSchema, target.success);
+  return Result.isFailure(parsed)
+    ? Result.fail(
+        `reference target failed validation: ${parsed.failure.message}`
+      )
+    : Result.succeed(parsed.success);
+}
+
+async function renderStyledPair(html: string): Promise<StyledPair | undefined> {
+  const [styled, plain] = await Promise.all([
+    renderPage(html),
+    renderPage(stripStyles(html)),
+  ]);
+  return Result.isSuccess(styled) && Result.isSuccess(plain)
+    ? { styled: styled.success, plain: plain.success }
+    : undefined;
+}
+
+export async function renderPair(
+  completion: string,
+  targetText: string
+): Promise<RenderedPair | undefined> {
+  const parsed = parseTarget(targetText);
+  if (Result.isFailure(parsed) || parsed.success.styledHtml === undefined) {
+    return undefined;
+  }
+  const [candidate, reference] = await Promise.all([
+    renderStyledPair(extractHtmlDocument(completion)),
+    renderStyledPair(parsed.success.styledHtml),
+  ]);
+  return candidate === undefined || reference === undefined
+    ? undefined
+    : { candidate, reference };
+}
+
+export function gradeCompletion(
+  completion: string,
+  targetText: string,
+  responseItems: readonly unknown[] = [],
+  rendered?: RenderedPair
+): Result.Result<WikiReconstructGrade, string> {
+  const parsed = parseTarget(targetText);
   if (Result.isFailure(parsed)) {
-    return Result.fail(
-      `reference target failed validation: ${parsed.failure.message}`
-    );
+    return Result.fail(parsed.failure);
   }
   const reference = extractPage(parsed.success.html, parsed.success.title);
   const candidate = extractPage(extractHtmlDocument(completion));
@@ -64,6 +112,7 @@ export function gradeCompletion(
       retrievalLeakedUrls: leakedUrls(retrieved.join("\n")),
       retrievedUrlCount: retrieved.length,
       referenceRevisionId: parsed.success.revisionId,
+      rendered,
     })
   );
 }
@@ -97,11 +146,17 @@ export function makeWikiReconstructSolver(
   );
   return (state) =>
     solve(state).pipe(
-      effectMap((solved) => {
+      effectFlatMap((solved) =>
+        promise(() =>
+          renderPair(solved.output?.completion ?? "", solved.sample.target.text)
+        ).pipe(effectMap((rendered) => ({ solved, rendered })))
+      ),
+      effectMap(({ solved, rendered }) => {
         const graded = gradeCompletion(
           solved.output?.completion ?? "",
           solved.sample.target.text,
-          solved.responseItems ?? []
+          solved.responseItems ?? [],
+          rendered
         );
         return {
           ...solved,
@@ -175,6 +230,17 @@ export function wikiReconstructRunLevelScores(result: RunResult): readonly {
   const grades = gradesOf(result);
   const mean = (pick: (grade: WikiReconstructGrade) => number): number =>
     grades.reduce((sum, grade) => sum + pick(grade), 0) / total;
+  const presentMean = (
+    pick: (grade: WikiReconstructGrade) => number | null
+  ): number => {
+    const values = grades.flatMap((grade) => {
+      const value = pick(grade);
+      return value === null ? [] : [value];
+    });
+    return values.length === 0
+      ? 0
+      : values.reduce((sum, value) => sum + value, 0) / values.length;
+  };
   return [
     {
       name: "wiki_reconstruct",
@@ -190,10 +256,11 @@ export function wikiReconstructRunLevelScores(result: RunResult): readonly {
           value: mean((grade) => grade.retrievedUrlCount),
         },
         graded_rate: { value: grades.length / total },
+        rendered_rate: { value: mean((grade) => (grade.rendered ? 1 : 0)) },
         ...Object.fromEntries(
           WIKI_RECONSTRUCT_METRIC_NAMES.map((name) => [
             name,
-            { value: mean((grade) => grade.metrics[name]) },
+            { value: presentMean((grade) => grade.metrics[name]) },
           ])
         ),
       },

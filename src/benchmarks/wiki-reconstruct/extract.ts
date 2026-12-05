@@ -122,13 +122,12 @@ export function normalizeUrl(raw: string): string | undefined {
   if (url.hostname === "web.archive.org" && archived?.[1] !== undefined) {
     return normalizeUrl(archived[1] + url.search);
   }
-  const params = [...url.searchParams.entries()]
-    .filter(([key]) => !key.startsWith("utm_"))
-    .sort(([a], [b]) => a.localeCompare(b, "en"));
-  const query = new URLSearchParams(params).toString();
-  const host = url.hostname.toLowerCase().replace(/^www\./u, "");
-  const path = url.pathname.replace(/\/+$/u, "");
-  return `${host}${path}${query === "" ? "" : `?${query}`}`;
+  const host = url.hostname.toLowerCase().replace(/^(?:www|m|amp)\./u, "");
+  const path = decodeURIComponent(url.pathname)
+    .toLowerCase()
+    .replace(/\/(?:index\.html?|amp)?$/u, "")
+    .replace(/\/+$/u, "");
+  return `${host}${path}`;
 }
 
 export function domainOf(normalizedUrl: string): string {
@@ -264,7 +263,9 @@ export function extractPage(html: string, fallbackTitle = ""): PageStructure {
         .filter((label) => label !== "")
     )
   );
-  const figureCount = root.querySelectorAll("figure").length;
+  const figureCount = root
+    .querySelectorAll("figure")
+    .filter((figure) => figure.querySelector("img") !== null).length;
   const tableCount = root.querySelectorAll("table.wikitable").length;
   const acc: Accumulator = { lead: [], sections: [] };
   walk(root.querySelector("body") ?? root, acc);

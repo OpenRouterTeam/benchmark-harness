@@ -29,6 +29,7 @@ import {
   sectionTypeOf,
 } from "./extract";
 import { CANDIDATE_HTML, REFERENCE_HTML } from "./fixtures";
+import type { RenderedPage } from "./render";
 import {
   gradePage,
   headingSimilarity,
@@ -37,6 +38,7 @@ import {
   WIKI_RECONSTRUCT_METRIC_NAMES,
 } from "./score";
 import { repeatedPhrases, tokenize, topTerms } from "./text";
+import { renderedStyleF1, styleSignature } from "./visual";
 
 const target = JSON.stringify({
   title: "Example Person",
@@ -76,9 +78,12 @@ describe("extractPage", () => {
 });
 
 describe("helpers", () => {
-  test("normalizeUrl strips www, utm params, trailing slash and archives", () => {
+  test("normalizeUrl keeps host and path only, without www, query, trailing slash or archives", () => {
     expect(normalizeUrl("https://www.a.com/x/?utm_medium=1&b=2")).toBe(
-      "a.com/x?b=2"
+      "a.com/x"
+    );
+    expect(normalizeUrl("https://m.a.com/News/Story/index.html#top")).toBe(
+      "a.com/news/story"
     );
     expect(
       normalizeUrl("https://web.archive.org/web/1999id_/http://b.com/y")
@@ -169,8 +174,9 @@ describe("gradePage", () => {
       referenceRevisionId: 1,
     });
     expect(grade.overall).toBe(1);
+    expect(grade.rendered).toBe(false);
     for (const name of WIKI_RECONSTRUCT_METRIC_NAMES) {
-      expect(grade.metrics[name]).toBe(1);
+      expect(grade.metrics[name]).toBe(name === "rendered_style_f1" ? null : 1);
     }
   });
 
@@ -331,5 +337,65 @@ describe("registration", () => {
       reasoningEffort: "high",
     });
     expect(parsed.success).toBe(true);
+  });
+});
+
+describe("rendered_style_f1", () => {
+  const page = (
+    style: Record<string, string>,
+    x: number,
+    width: number
+  ): RenderedPage => ({
+    rootWidth: 1000,
+    elements: [
+      {
+        kind: "paragraph",
+        tag: "p",
+        section: 0,
+        hasImage: false,
+        x: 0,
+        width: 1,
+        height: 20,
+        style: { float: "none" },
+      },
+      {
+        kind: "infobox",
+        tag: "table",
+        section: 0,
+        hasImage: false,
+        x,
+        width,
+        height: 300,
+        style,
+      },
+    ],
+  });
+  const plain = page(
+    { float: "none", "background-color": "rgba(0, 0, 0, 0)" },
+    0,
+    0.5
+  );
+  const wiki = page(
+    { float: "right", "background-color": "rgb(248, 249, 250)" },
+    0.6,
+    0.4
+  );
+
+  test("counts only styling a page adds beyond its unstyled render", () => {
+    expect(styleSignature({ styled: plain, plain })).toEqual([]);
+    expect(styleSignature({ styled: wiki, plain })).toEqual([
+      "infobox:background-color=fff",
+      "infobox:float=right",
+      "infobox:width=0.4",
+      "infobox:x=0.6",
+    ]);
+  });
+
+  test("an unstyled page scores 0 against a styled reference", () => {
+    const reference = styleSignature({ styled: wiki, plain });
+    expect(
+      renderedStyleF1(styleSignature({ styled: plain, plain }), reference)
+    ).toBe(0);
+    expect(renderedStyleF1(reference, reference)).toBe(1);
   });
 });
