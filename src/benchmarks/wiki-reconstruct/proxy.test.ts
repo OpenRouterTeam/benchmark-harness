@@ -130,6 +130,22 @@ describe("harness retrieval proxy", () => {
     expect(retrievedUrls(items)).toEqual(["https://apnews.com/a"]);
   });
 
+  test("model reasoning is not counted as retrieved", () => {
+    const items = [
+      {
+        type: "reasoning",
+        summary: [
+          {
+            type: "summary_text",
+            text: "maybe https://upload.wikimedia.org/wikipedia/commons/x.jpg",
+          },
+        ],
+      },
+      { type: "function_call_output", output: "see https://apnews.com/a" },
+    ];
+    expect(retrievedUrls(items)).toEqual(["https://apnews.com/a"]);
+  });
+
   test("refuses Wikimedia sister projects", () => {
     for (const url of [
       "https://en.wikinews.org/wiki/Paris_2024",

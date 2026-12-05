@@ -75,6 +75,12 @@ export function leakedUrls(
   ].sort();
 }
 
+const MODEL_AUTHORED_ITEM_TYPES: ReadonlySet<string> = new Set([
+  "message",
+  "function_call",
+  "reasoning",
+]);
+
 export function retrievedUrls(items: readonly unknown[]): readonly string[] {
   const urls = items
     .filter(
@@ -82,8 +88,7 @@ export function retrievedUrls(items: readonly unknown[]): readonly string[] {
         typeof item === "object" &&
         item !== null &&
         "type" in item &&
-        item.type !== "message" &&
-        item.type !== "function_call"
+        !MODEL_AUTHORED_ITEM_TYPES.has(String(item.type))
     )
     .flatMap((item) => JSON.stringify(item).match(URL_PATTERN) ?? []);
   return [...new Set(urls)].sort();
