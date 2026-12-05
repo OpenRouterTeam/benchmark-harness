@@ -523,21 +523,10 @@ function sectionTypes(page: PageStructure): readonly string[] {
 }
 
 function fontClass(family: string): string {
-  const value = family.toLowerCase();
-  if (/monospace|courier|consolas|menlo/u.test(value)) {
-    return "monospace";
-  }
-  if (
-    /sans-serif|helvetica|arial|roboto|segoe|lato|-apple-system|verdana/u.test(
-      value
-    )
-  ) {
-    return "sans";
-  }
-  if (/serif|georgia|times|libertine/u.test(value)) {
-    return "serif";
-  }
-  return "other";
+  return (
+    family.split(",").at(-1)?.trim().replaceAll(/["']/gu, "").toLowerCase() ??
+    ""
+  );
 }
 
 function colorClass(value: string): string {
