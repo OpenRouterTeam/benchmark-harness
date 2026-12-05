@@ -6,6 +6,7 @@ import { MMMU_PRO_VISION_BENCHMARK } from "./mmmu-pro-vision";
 import { PROFBENCH_BENCHMARK } from "./profbench/benchmark";
 import { PROFBENCH_JUDGE_BENCHMARK } from "./profbench/judge";
 import { BROWSECOMP_BENCHMARK } from "./search/browsecomp/benchmark";
+import { CLAIMCHECK_BENCHMARK } from "./search/claimcheck/benchmark";
 import { DSQA_BENCHMARK } from "./search/dsqa/benchmark";
 import { HLE_BENCHMARK } from "./search/hle/benchmark";
 import { WIDESEARCH_BENCHMARK } from "./search/widesearch/benchmark";
@@ -30,6 +31,7 @@ const BENCHMARKS: Record<string, Benchmark> = {
   [HLE_BENCHMARK.id]: HLE_BENCHMARK,
   [DSQA_BENCHMARK.id]: DSQA_BENCHMARK,
   [WIDESEARCH_BENCHMARK.id]: WIDESEARCH_BENCHMARK,
+  [CLAIMCHECK_BENCHMARK.id]: CLAIMCHECK_BENCHMARK,
   [VGI_BENCH_BENCHMARK.id]: VGI_BENCH_BENCHMARK,
   [PROFBENCH_BENCHMARK.id]: PROFBENCH_BENCHMARK,
   [PROFBENCH_JUDGE_BENCHMARK.id]: PROFBENCH_JUDGE_BENCHMARK,

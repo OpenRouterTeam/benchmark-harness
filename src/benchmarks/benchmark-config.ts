@@ -294,6 +294,25 @@ export type WideSearchBenchmarkConfig = z.infer<
   typeof WideSearchBenchmarkConfigSchema
 >;
 
+export const ClaimcheckOptionsSchema = z.object({
+  ...SearchBenchmarkOptionsSchema.shape,
+  lane: SearchLaneConfigSchema.default(
+    () => ({ webSearch: "server-tool", engine: "auto", webFetch: {} }) as const
+  ),
+  tasksPath: z.string().min(1).optional(),
+  maxQuoteChars: z.number().int().min(1).default(400),
+});
+
+export const ClaimcheckBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("search_claimcheck"),
+  ...ModelBenchmarkBaseSchema.shape,
+  ...ClaimcheckOptionsSchema.shape,
+});
+
+export type ClaimcheckBenchmarkConfig = z.infer<
+  typeof ClaimcheckBenchmarkConfigSchema
+>;
+
 export const VgiBenchOptionsSchema = z.object({
   downscaledVideos: z.boolean().default(false),
   videoProcessing: z.enum(VIDEO_PROCESSING_MODES).optional(),
@@ -360,7 +379,8 @@ export type SearchBenchmarkConfig =
   | BrowseCompBenchmarkConfig
   | HleBenchmarkConfig
   | DsqaBenchmarkConfig
-  | WideSearchBenchmarkConfig;
+  | WideSearchBenchmarkConfig
+  | ClaimcheckBenchmarkConfig;
 
 export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
   "benchmarkId",
@@ -378,6 +398,7 @@ export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
     HleBenchmarkConfigSchema,
     DsqaBenchmarkConfigSchema,
     WideSearchBenchmarkConfigSchema,
+    ClaimcheckBenchmarkConfigSchema,
     VgiBenchmarkConfigSchema,
     ProfbenchBenchmarkConfigSchema,
     ProfbenchJudgeBenchmarkConfigSchema,
@@ -410,6 +431,7 @@ export const BENCHMARK_OPTIONS_SCHEMAS = {
   search_hle: SearchBenchmarkOptionsSchema,
   search_dsqa: SearchBenchmarkOptionsSchema,
   search_widesearch: SearchBenchmarkOptionsSchema,
+  search_claimcheck: ClaimcheckOptionsSchema,
   vgi_bench: VgiBenchOptionsSchema,
   profbench: ProfbenchOptionsSchema,
   profbench_judge: ProfbenchJudgeOptionsSchema,
@@ -482,6 +504,7 @@ const SEARCH_BENCHMARK_ID_SET: ReadonlySet<string> = new Set([
   "search_hle",
   "search_dsqa",
   "search_widesearch",
+  "search_claimcheck",
 ] satisfies readonly ModelBenchmarkId[]);
 
 export function isSearchBenchmarkConfig(
