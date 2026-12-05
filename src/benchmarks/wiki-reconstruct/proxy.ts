@@ -300,10 +300,13 @@ export function rawSearchResults(
   let found = false;
   const results: RawSearchResult[] = [];
   for (const item of output) {
-    if (!isRecord(item) || typeof item.encrypted_content !== "string") {
+    const encrypted = isRecord(item)
+      ? (item.encrypted_content ?? item.encryptedContent)
+      : undefined;
+    if (typeof encrypted !== "string") {
       continue;
     }
-    const payload = decodeServerToolPayload(item.encrypted_content);
+    const payload = decodeServerToolPayload(encrypted);
     if (!isRecord(payload) || !isRecord(payload.server_tool_call)) {
       continue;
     }

@@ -112,6 +112,13 @@ describe("harness retrieval proxy", () => {
     );
     expect(text).not.toContain("model prose");
     expect(rawSearchResults([{ type: "message" }])).toBeUndefined();
+    const camel = rawSearchResults([
+      {
+        type: "reasoning",
+        encryptedContent: `openrouter-server-tool.${payload}`,
+      },
+    ]);
+    expect(camel?.length).toBe(2);
   });
 
   test("model-authored fetch requests are not counted as retrieved", () => {
