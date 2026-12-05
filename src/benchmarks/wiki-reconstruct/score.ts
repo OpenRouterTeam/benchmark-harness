@@ -17,6 +17,8 @@ export const PHRASE_COUNT = 50;
 export const SECTION_TERM_COUNT = 20;
 export const HEADING_MATCH_THRESHOLD = 0.5;
 
+export const STYLE_QUARTER_WEIGHT = 0.25;
+
 export const WIKI_RECONSTRUCT_METRIC_NAMES = [
   "length_ratio",
   "lead_length_ratio",
@@ -91,6 +93,7 @@ export type SectionAlignment = z.infer<typeof SectionAlignmentSchema>;
 
 export const WikiReconstructGradeSchema = z.object({
   overall: unit,
+  overallStyleQuarter: unit,
   metrics: WikiReconstructMetricsSchema,
   wikipediaLeak: z.boolean(),
   leakedUrls: z.array(z.string()),
@@ -392,8 +395,20 @@ export function gradePage({
     return value === null ? [] : [value];
   });
   const mean = present.reduce((sum, value) => sum + value, 0) / present.length;
+  const contentValues = WIKI_RECONSTRUCT_METRIC_NAMES.flatMap((name) => {
+    const value = metrics[name];
+    return name === "rendered_style_f1" || value === null ? [] : [value];
+  });
+  const contentMean =
+    contentValues.reduce((sum, value) => sum + value, 0) / contentValues.length;
+  const styleQuarter =
+    metrics.rendered_style_f1 === null
+      ? contentMean
+      : (1 - STYLE_QUARTER_WEIGHT) * contentMean +
+        STYLE_QUARTER_WEIGHT * metrics.rendered_style_f1;
   return {
     overall: wikipediaLeak || retrievalLeak ? 0 : mean,
+    overallStyleQuarter: wikipediaLeak || retrievalLeak ? 0 : styleQuarter,
     metrics,
     wikipediaLeak,
     leakedUrls: [...leakedUrls],

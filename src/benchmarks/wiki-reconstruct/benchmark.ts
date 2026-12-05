@@ -200,7 +200,7 @@ function scoreFromMetadata(state: TaskState): Score {
         ? ScoreValue.Correct
         : ScoreValue.Incorrect,
     answer: state.output?.completion ?? null,
-    explanation: `overall=${grade.overall.toFixed(4)} output_leak=${String(grade.wikipediaLeak)} retrieval_leak=${String(grade.retrievalLeak)}`,
+    explanation: `overall=${grade.overall.toFixed(4)} overall_style_quarter=${grade.overallStyleQuarter.toFixed(4)} output_leak=${String(grade.wikipediaLeak)} retrieval_leak=${String(grade.retrievalLeak)}`,
     trajectory: {
       kind: "judge_runs",
       runs: [{ kind: "wiki_reconstruct_grade", grade }],
@@ -246,6 +246,9 @@ export function wikiReconstructRunLevelScores(result: RunResult): readonly {
       name: "wiki_reconstruct",
       metrics: {
         overall: { value: mean((grade) => grade.overall) },
+        overall_style_quarter: {
+          value: mean((grade) => grade.overallStyleQuarter),
+        },
         wikipedia_leak_rate: {
           value: mean((grade) => (grade.wikipediaLeak ? 1 : 0)),
         },
