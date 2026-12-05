@@ -72,6 +72,8 @@ export const WikiTargetSchema = z.object({
   title: z.string(),
   revisionId: z.number().int(),
   html: z.string(),
+  styledHtml: z.string().optional(),
+  cssHash: z.string().optional(),
 });
 
 export type WikiTarget = z.infer<typeof WikiTargetSchema>;
@@ -138,6 +140,38 @@ export function referencePageUrl(title: string): string {
   return `${WIKIPEDIA_API_URL}?${params.toString()}`;
 }
 
+export const WIKIPEDIA_ORIGIN = "https://en.wikipedia.org";
+
+export function styledPageUrl(revisionId: number): string {
+  return `${WIKIPEDIA_ORIGIN}/w/index.php?oldid=${revisionId}&useskin=vector-2022`;
+}
+
+const STYLESHEET_LINK = /<link\b[^>]*rel="stylesheet"[^>]*>/giu;
+
+export function stylesheetHrefs(html: string): readonly string[] {
+  return [...html.matchAll(STYLESHEET_LINK)].flatMap((match) => {
+    const href = /href="([^"]+)"/u.exec(match[0])?.[1];
+    return href === undefined
+      ? []
+      : [new URL(href.replaceAll("&amp;", "&"), WIKIPEDIA_ORIGIN).toString()];
+  });
+}
+
+export function inlineStylesheets(
+  html: string,
+  sheets: readonly string[]
+): string {
+  const css = sheets.map((sheet) => `<style>${sheet}</style>`).join("");
+  return html
+    .replaceAll(/<script\b[\s\S]*?<\/script>/giu, "")
+    .replaceAll(STYLESHEET_LINK, "")
+    .replace(/<\/head>/iu, `${css}</head>`);
+}
+
+export function cssHash(sheets: readonly string[]): string {
+  return new Bun.CryptoHasher("sha256").update(sheets.join("\n")).digest("hex");
+}
+
 export function subjectToSample(
   subject: WikiSubject,
   target: WikiTarget
@@ -150,11 +184,63 @@ export function subjectToSample(
       subject_title: subject.title,
       subject_category: subject.category,
       reference_revision_id: target.revisionId,
+      reference_css_hash: target.cssHash ?? null,
     },
   };
 }
 
+function fetchText(
+  client: HttpClient.HttpClient,
+  url: string,
+  retryConfig?: RetryConfig
+): Effect<string, DatasetError> {
+  return client
+    .get(url, { headers: { "User-Agent": WIKIPEDIA_USER_AGENT } })
+    .pipe(
+      flatMap((response) => response.text),
+      retry(hfFetchRetrySchedule(retryConfig)),
+      mapError(
+        (cause) =>
+          new DatasetError({
+            message: `Wikipedia fetch failed for ${url}: ${String(cause)}`,
+          })
+      )
+    );
+}
+
+function fetchStyled(
+  client: HttpClient.HttpClient,
+  target: WikiTarget,
+  retryConfig?: RetryConfig
+): Effect<WikiTarget, DatasetError> {
+  return gen(function* () {
+    const page = yield* fetchText(
+      client,
+      styledPageUrl(target.revisionId),
+      retryConfig
+    );
+    const sheets = yield* all(
+      stylesheetHrefs(page).map((href) => fetchText(client, href, retryConfig))
+    );
+    return {
+      ...target,
+      styledHtml: inlineStylesheets(page, sheets),
+      cssHash: cssHash(sheets),
+    };
+  });
+}
+
 function fetchReference(
+  client: HttpClient.HttpClient,
+  subject: WikiSubject,
+  retryConfig?: RetryConfig
+): Effect<WikiTarget, DatasetError> {
+  return fetchParsed(client, subject, retryConfig).pipe(
+    flatMap((target) => fetchStyled(client, target, retryConfig))
+  );
+}
+
+function fetchParsed(
   client: HttpClient.HttpClient,
   subject: WikiSubject,
   retryConfig?: RetryConfig
