@@ -294,6 +294,16 @@ export type WideSearchBenchmarkConfig = z.infer<
   typeof WideSearchBenchmarkConfigSchema
 >;
 
+export const WikiReconstructBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("search_wiki_reconstruct"),
+  ...ModelBenchmarkBaseSchema.shape,
+  ...SearchBenchmarkOptionsSchema.shape,
+});
+
+export type WikiReconstructBenchmarkConfig = z.infer<
+  typeof WikiReconstructBenchmarkConfigSchema
+>;
+
 export const VgiBenchOptionsSchema = z.object({
   downscaledVideos: z.boolean().default(false),
   videoProcessing: z.enum(VIDEO_PROCESSING_MODES).optional(),
@@ -360,7 +370,8 @@ export type SearchBenchmarkConfig =
   | BrowseCompBenchmarkConfig
   | HleBenchmarkConfig
   | DsqaBenchmarkConfig
-  | WideSearchBenchmarkConfig;
+  | WideSearchBenchmarkConfig
+  | WikiReconstructBenchmarkConfig;
 
 export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
   "benchmarkId",
@@ -378,6 +389,7 @@ export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
     HleBenchmarkConfigSchema,
     DsqaBenchmarkConfigSchema,
     WideSearchBenchmarkConfigSchema,
+    WikiReconstructBenchmarkConfigSchema,
     VgiBenchmarkConfigSchema,
     ProfbenchBenchmarkConfigSchema,
     ProfbenchJudgeBenchmarkConfigSchema,
@@ -410,6 +422,7 @@ export const BENCHMARK_OPTIONS_SCHEMAS = {
   search_hle: SearchBenchmarkOptionsSchema,
   search_dsqa: SearchBenchmarkOptionsSchema,
   search_widesearch: SearchBenchmarkOptionsSchema,
+  search_wiki_reconstruct: SearchBenchmarkOptionsSchema,
   vgi_bench: VgiBenchOptionsSchema,
   profbench: ProfbenchOptionsSchema,
   profbench_judge: ProfbenchJudgeOptionsSchema,
@@ -482,6 +495,7 @@ const SEARCH_BENCHMARK_ID_SET: ReadonlySet<string> = new Set([
   "search_hle",
   "search_dsqa",
   "search_widesearch",
+  "search_wiki_reconstruct",
 ] satisfies readonly ModelBenchmarkId[]);
 
 export function isSearchBenchmarkConfig(

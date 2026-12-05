@@ -494,6 +494,7 @@ export function buildBenchmarkConfig(opts: {
     case "search_hle":
     case "search_dsqa":
     case "search_widesearch":
+    case "search_wiki_reconstruct":
     case "vgi_bench":
     case "profbench":
     case "profbench_judge": {

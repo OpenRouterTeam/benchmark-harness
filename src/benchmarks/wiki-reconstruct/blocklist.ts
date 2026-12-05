@@ -1,0 +1,65 @@
+export const WIKIPEDIA_EXCLUDED_DOMAINS = [
+  "wikipedia.org",
+  "wikimedia.org",
+  "wikidata.org",
+  "wikiwand.com",
+  "wikizero.com",
+  "wiki2.org",
+  "wikimili.com",
+  "wikiless.org",
+  "dbpedia.org",
+  "everybodywiki.com",
+  "infogalactic.com",
+  "justapedia.org",
+  "kiddle.co",
+  "alchetron.com",
+  "theinfolist.com",
+  "en-academic.com",
+  "dictionary.sensagent.com",
+  "wikiversus.com",
+] as const;
+
+const URL_PATTERN = /https?:\/\/[^\s"'<>\\)\]]+/giu;
+
+export function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+export function isExcludedHost(
+  host: string,
+  domains: readonly string[]
+): boolean {
+  return domains.some(
+    (domain) => host === domain || host.endsWith(`.${domain}`)
+  );
+}
+
+export function mergeExcludedDomains(
+  configured: readonly string[] | undefined,
+  base: readonly string[]
+): readonly string[] {
+  return [
+    ...new Set([...base, ...(configured ?? []), ...WIKIPEDIA_EXCLUDED_DOMAINS]),
+  ];
+}
+
+export function leakedUrls(
+  text: string,
+  domains: readonly string[] = WIKIPEDIA_EXCLUDED_DOMAINS
+): readonly string[] {
+  const urls =
+    text.replaceAll(/\ssrc(?:set)?\s*=\s*"[^"]*"/giu, "").match(URL_PATTERN) ??
+    [];
+  return [
+    ...new Set(
+      urls.filter((url) => {
+        const host = hostOf(url);
+        return host !== undefined && isExcludedHost(host, domains);
+      })
+    ),
+  ].sort();
+}

@@ -15,6 +15,7 @@ import { TOOLCALL_FORMATS_BENCHMARK } from "./toolcall-formats/benchmark";
 import { TOOLCALL_SCHEMA_FUZZ_BENCHMARK } from "./toolcall-schema-fuzz/benchmark";
 import type { Benchmark } from "./types";
 import { VGI_BENCH_BENCHMARK } from "./vgi-bench/benchmark";
+import { WIKI_RECONSTRUCT_BENCHMARK } from "./wiki-reconstruct/benchmark";
 
 const BENCHMARKS: Record<string, Benchmark> = {
   [GPQA_BENCHMARK.id]: GPQA_BENCHMARK,
@@ -30,6 +31,7 @@ const BENCHMARKS: Record<string, Benchmark> = {
   [HLE_BENCHMARK.id]: HLE_BENCHMARK,
   [DSQA_BENCHMARK.id]: DSQA_BENCHMARK,
   [WIDESEARCH_BENCHMARK.id]: WIDESEARCH_BENCHMARK,
+  [WIKI_RECONSTRUCT_BENCHMARK.id]: WIKI_RECONSTRUCT_BENCHMARK,
   [VGI_BENCH_BENCHMARK.id]: VGI_BENCH_BENCHMARK,
   [PROFBENCH_BENCHMARK.id]: PROFBENCH_BENCHMARK,
   [PROFBENCH_JUDGE_BENCHMARK.id]: PROFBENCH_JUDGE_BENCHMARK,

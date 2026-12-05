@@ -77,6 +77,11 @@ export const WIDESEARCH_META = {
   defaultEpochs: 1,
 } as const satisfies BenchmarkMeta;
 
+export const WIKI_RECONSTRUCT_META = {
+  id: "search_wiki_reconstruct",
+  defaultEpochs: 1,
+} as const satisfies BenchmarkMeta;
+
 export const VGI_BENCH_META = {
   id: "vgi_bench",
   defaultEpochs: 1,
@@ -109,6 +114,7 @@ const BENCHMARK_META: Readonly<Record<string, BenchmarkMeta>> = {
   [HLE_META.id]: HLE_META,
   [DSQA_META.id]: DSQA_META,
   [WIDESEARCH_META.id]: WIDESEARCH_META,
+  [WIKI_RECONSTRUCT_META.id]: WIKI_RECONSTRUCT_META,
   [VGI_BENCH_META.id]: VGI_BENCH_META,
   [PROFBENCH_META.id]: PROFBENCH_META,
   [PROFBENCH_JUDGE_META.id]: PROFBENCH_JUDGE_META,
