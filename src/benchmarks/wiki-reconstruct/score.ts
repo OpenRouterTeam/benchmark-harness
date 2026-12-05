@@ -544,19 +544,19 @@ function colorClass(value: string): string {
 }
 
 function styleValue(property: string, value: string): string {
-  if (property === "font-size") {
-    return String(Math.round(Number.parseFloat(value) / 2) * 2);
+  switch (property) {
+    case "font-size":
+      return String(Math.round(Number.parseFloat(value) / 2) * 2);
+    case "font-family":
+      return fontClass(value);
+    case "font-weight":
+      return Number(value) >= 600 ? "bold" : "normal";
+    case "color":
+    case "background-color":
+      return colorClass(value);
+    default:
+      return value;
   }
-  if (property === "font-family") {
-    return fontClass(value);
-  }
-  if (property === "font-weight") {
-    return Number(value) >= 600 ? "bold" : "normal";
-  }
-  if (property === "color" || property === "background-color") {
-    return colorClass(value);
-  }
-  return value;
 }
 
 function elementLabel(element: RenderedElement): string {

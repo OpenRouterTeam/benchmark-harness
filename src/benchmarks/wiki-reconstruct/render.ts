@@ -253,7 +253,7 @@ export async function renderPage(
   try {
     const value = await Promise.race([
       renderWithChrome(html),
-      new Promise<never>((_resolve, reject) => {
+      new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new Error("render timed out")),
           RENDER_TIMEOUT_MS
