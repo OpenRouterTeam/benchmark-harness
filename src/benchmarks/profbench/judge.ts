@@ -1,18 +1,42 @@
-import { succeed } from "effect/Effect";
+import type { Effect } from "effect/Effect";
+import { fail, gen, mapError, succeed, timeoutOrElse } from "effect/Effect";
+import { identity } from "effect/Function";
+import { HttpClient } from "effect/http";
+import type { Layer } from "effect/Layer";
+import { effect as layerEffect } from "effect/Layer";
 import * as Result from "effect/Result";
 
-import type { Score } from "../../harness/core";
-import { ScoreValue } from "../../harness/core";
+import type { ModelMessage, Score } from "../../harness/core";
+import {
+  MessageRole,
+  ModelError,
+  ScoreValue,
+  SolverError,
+} from "../../harness/core";
 import type { RunResult } from "../../harness/run";
 import type { ScorerService } from "../../harness/scorer";
-import { generate } from "../../harness/solver";
-import { definedValues } from "../../internal/guards";
+import type { SolverService } from "../../harness/solver";
+import { Solver, generate } from "../../harness/solver";
+import { definedValues, isRecord } from "../../internal/guards";
 import { parseSchema, z } from "../../internal/zod";
+import type {
+  DecisionNoulAnswer,
+  DecisionsError,
+  DecisionsTarget,
+  DecisionsUsage,
+} from "../../judge/decisions";
+import { decisionNoul } from "../../judge/decisions";
+import type { RetryConfig } from "../../runtime/retry";
+import { rateLimitRetrySchedule, retrySalted } from "../../runtime/retry";
 import type { ProfbenchJudgeBenchmarkConfig } from "../benchmark-config";
 import { inferenceOverrideFrom } from "../benchmark-config";
 import { PROFBENCH_JUDGE_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
-import type { Benchmark, BenchmarkPrimaryScore } from "../types";
+import type {
+  Benchmark,
+  BenchmarkPrimaryScore,
+  BenchmarkRunInput,
+} from "../types";
 import {
   PROFBENCH_RESPONSE_MODELS,
   makeProfbenchJudgeDatasetLayer,
@@ -34,8 +58,146 @@ const ScoreExplanationSchema = SampleMetadataSchema.extend({
 
 type ScoreExplanation = z.infer<typeof ScoreExplanationSchema>;
 
-export function parseJudgeLabel(completion: string): boolean {
-  return completion.trim().startsWith("Yes");
+const VerdictSchema = z.object({ met: z.boolean() });
+
+export const PROFBENCH_VERDICT_SCHEMA_NAME = "profbench_verdict";
+
+export const PROFBENCH_VERDICT_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: { met: { type: "boolean" } },
+  required: ["met"],
+  additionalProperties: false,
+};
+
+export const PROFBENCH_VERDICT_TEXT_FORMAT = {
+  format: {
+    type: "json_schema",
+    name: PROFBENCH_VERDICT_SCHEMA_NAME,
+    strict: true,
+    schema: PROFBENCH_VERDICT_JSON_SCHEMA,
+  },
+} as const;
+
+export function parseJudgeVerdict(
+  completion: string
+): Result.Result<boolean, string> {
+  const json = Result.try(() => JSON.parse(completion) as unknown);
+  if (Result.isFailure(json)) {
+    return Result.fail("verdict is not JSON");
+  }
+  const verdict = parseSchema(VerdictSchema, json.success);
+  return Result.isFailure(verdict)
+    ? Result.fail("verdict has no boolean met field")
+    : Result.succeed(verdict.success.met);
+}
+
+const DECISIONS_MET_THRESHOLD = 0.5;
+
+const DecisionsMetadataSchema = z.object({
+  decisionsInstructions: z.string(),
+});
+
+function toModelError(error: DecisionsError): ModelError {
+  return new ModelError(
+    definedValues({ status: error.status, message: error.message })
+  );
+}
+
+export function decisionsCompletion(answer: DecisionNoulAnswer): string {
+  return answer.kind === "noul"
+    ? JSON.stringify({
+        met: answer.probability >= DECISIONS_MET_THRESHOLD,
+        probability: answer.probability,
+      })
+    : JSON.stringify({ refusal: true });
+}
+
+function decisionsUsage(usage: DecisionsUsage) {
+  return definedValues({
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    totalTokens: usage.inputTokens + usage.outputTokens,
+    totalCost: usage.totalCost,
+  });
+}
+
+export function decisionsJudgeSolver(
+  ask: (
+    state: string,
+    instructions: string
+  ) => Effect<
+    { readonly answer: DecisionNoulAnswer; readonly usage: DecisionsUsage },
+    ModelError
+  >
+): SolverService {
+  return (state) =>
+    gen(function* () {
+      const metadata = parseSchema(
+        DecisionsMetadataSchema,
+        state.sample.metadata
+      );
+      if (Result.isFailure(metadata)) {
+        return yield* fail(
+          new SolverError({ message: "sample has no decisions instructions" })
+        );
+      }
+      const result = yield* ask(
+        state.sample.input,
+        metadata.success.decisionsInstructions
+      );
+      const completion = decisionsCompletion(result.answer);
+      const message: ModelMessage = {
+        role: MessageRole.Assistant,
+        content: completion,
+      };
+      return {
+        ...state,
+        output: { completion, message, usage: decisionsUsage(result.usage) },
+        messages: [...state.messages, message],
+        completed: true,
+      };
+    });
+}
+
+function makeDecisionsSolverLayer(
+  model: string,
+  target: DecisionsTarget,
+  options: {
+    readonly timeoutMs?: number;
+    readonly retry?: RetryConfig;
+  }
+): Layer<Solver, never, HttpClient.HttpClient> {
+  const { timeoutMs } = options;
+  return layerEffect(Solver)(
+    gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return Solver.of(
+        decisionsJudgeSolver((state, instructions) =>
+          retrySalted(
+            decisionNoul(client, target, model, state, {
+              type: "noul",
+              instructions,
+            }).pipe(
+              mapError(toModelError),
+              timeoutMs === undefined || timeoutMs <= 0
+                ? identity
+                : timeoutOrElse({
+                    duration: `${timeoutMs} millis`,
+                    orElse: () =>
+                      fail(
+                        new ModelError({
+                          status: 504,
+                          message: `decisions request exceeded ${timeoutMs}ms`,
+                        })
+                      ),
+                  })
+            ),
+            rateLimitRetrySchedule(options.retry ?? {})
+          )
+        )
+      );
+    })
+  );
 }
 
 function skipped(explanation: string): Score {
@@ -51,7 +213,13 @@ export const profbenchJudgeScorer: ScorerService = (state) => {
   if (!state.completed || completion === undefined) {
     return succeed(skipped("model produced no response"));
   }
-  const judgeLabel = parseJudgeLabel(completion);
+  const verdict = parseJudgeVerdict(completion);
+  if (Result.isFailure(verdict)) {
+    return succeed(
+      skipped(`judge returned no valid verdict: ${verdict.failure}`)
+    );
+  }
+  const judgeLabel = verdict.success;
   const explanation: ScoreExplanation = { ...metadata.success, judgeLabel };
   return succeed({
     value:
@@ -141,18 +309,40 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
     makeProfbenchJudgeDatasetLayer(
       retryConfig,
       config.includePrompt,
-      config.graderPrompt
+      config.graderPrompt,
+      config.solver
     ),
   scorer: profbenchJudgeScorer,
   runLevelScores: (result) => [
     { name: "profbench_judge", metrics: profbenchJudgeMetrics(result) },
   ],
-  makeSolver: (model, config) =>
-    generate(model, {
+  makeSolverLayer: (config, input: BenchmarkRunInput) =>
+    config.solver === "decisions"
+      ? makeDecisionsSolverLayer(
+          config.model,
+          definedValues({ apiKey: input.apiKey, baseUrl: input.baseUrl }),
+          definedValues({
+            timeoutMs: config.timeoutMs,
+            retry: input.modelRetry,
+          })
+        )
+      : undefined,
+  makeSolver: (model, config) => {
+    const inference = inferenceOverrideFrom(config);
+    const callerText = inference.extraBody?.["text"];
+    return generate(model, {
       temperature: PROFBENCH_JUDGE_META.temperature,
-      ...definedValues(inferenceOverrideFrom(config)),
+      ...definedValues(inference),
       ...definedValues({ endpointId: config.endpointId }),
-    }),
+      extraBody: {
+        ...inference.extraBody,
+        text: {
+          ...(isRecord(callerText) ? callerText : {}),
+          ...PROFBENCH_VERDICT_TEXT_FORMAT,
+        },
+      },
+    });
+  },
 });
 
 export const PROFBENCH_JUDGE_BENCHMARK: Benchmark = {

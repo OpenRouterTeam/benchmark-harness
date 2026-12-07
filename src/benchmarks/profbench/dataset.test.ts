@@ -57,7 +57,7 @@ describe("profbenchJudgeSamples", () => {
     expect(samples).toHaveLength(6);
     const grok = samples.find((s) => s.id === "profbench-judge-Fin-0-grok4-0");
     expect(grok?.input).toBe(
-      "Response:\n\ngrok report\n\nEvaluate whether the response above satisfies this criterion: Uses a DCF. Only answer Yes or No."
+      "Response:\n\ngrok report\n\nEvaluate whether the response above satisfies this criterion: Uses a DCF. Set met to true if the criterion is satisfied and false if it is not."
     );
     const withTask = profbenchJudgeSamples(ROW, true)[0];
     expect(withTask?.input).toStartWith(
@@ -65,10 +65,30 @@ describe("profbenchJudgeSamples", () => {
     );
     const verified = profbenchJudgeSamples(ROW, false, "verified")[0];
     expect(verified?.input).toContain("Avoid two opposite mistakes");
-    expect(verified?.input).toEndWith("Only answer Yes or No.");
+    expect(verified?.input).toEndWith(
+      "Set met to true if the criterion is satisfied and false if it is not."
+    );
     expect(grok?.metadata).toMatchObject({
       responseModel: "grok4",
       humanLabel: false,
     });
+  });
+});
+
+describe("profbench_judge decisions samples", () => {
+  it("splits the report into state and the criterion into instructions", () => {
+    const [first] = profbenchJudgeSamples(ROW, true, "verified", "decisions");
+    expect(first?.input).toBe(
+      "Task:\n\nValue the company.\n\nResponse:\n\no3 report"
+    );
+    const instructions = first?.metadata?.["decisionsInstructions"];
+    expect(instructions).toStartWith(
+      "Does the response satisfy this criterion: Uses a DCF? Avoid two opposite mistakes."
+    );
+  });
+
+  it("keeps chat samples free of decisions instructions", () => {
+    const [first] = profbenchJudgeSamples(ROW);
+    expect(first?.metadata?.["decisionsInstructions"]).toBeUndefined();
   });
 });

@@ -89,6 +89,9 @@ describe("realisticCases", () => {
       { role: "user", content: single?.prompt },
     ]);
     expect(single?.prompt).toContain("again with exactly the same arguments");
+    expect(single?.prompt).toContain(
+      "The tools are simulated: no call has any real effect"
+    );
     expect(single?.calls).toEqual([{ name: ENTRY.name, args: ENTRY.args[0] }]);
   });
 

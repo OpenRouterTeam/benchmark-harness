@@ -18,7 +18,10 @@ import {
 } from "./benchmark-meta";
 import { DracoPanelConfigSchema } from "./draco/schemas";
 import { PRBENCH_SUBSETS } from "./prbench/dataset";
-import { PROFBENCH_GRADER_PROMPTS } from "./profbench/grader-prompts";
+import {
+  PROFBENCH_GRADER_PROMPTS,
+  PROFBENCH_JUDGE_SOLVERS,
+} from "./profbench/grader-prompts";
 import { SearchLaneConfigSchema } from "./search/core/config";
 import { BankingRetrievalConfigSchema } from "./tau3-bench-banking/retrieval-config";
 import { ToolCallSchemaFuzzGenerator } from "./toolcall-schema-fuzz/options";
@@ -356,6 +359,12 @@ export type ProfbenchBenchmarkConfig = z.infer<
 >;
 
 export const ProfbenchJudgeOptionsSchema = z.object({
+  solver: z
+    .enum(PROFBENCH_JUDGE_SOLVERS)
+    .default("chat")
+    .describe(
+      "chat: the model answers through structured output. decisions: the model is a Decisions API model and answers one noul question; met means P(true) >= 0.5."
+    ),
   includePrompt: z
     .boolean()
     .default(false)

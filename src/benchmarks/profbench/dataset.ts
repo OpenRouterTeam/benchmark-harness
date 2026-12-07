@@ -18,7 +18,10 @@ import { definedValues } from "../../internal/guards";
 import { fetchHttpClientLayer } from "../../internal/http-client";
 import { parseOrThrow, parseSchema, z } from "../../internal/zod";
 import type { RetryConfig } from "../../runtime/retry";
-import type { ProfbenchGraderPrompt } from "./grader-prompts";
+import type {
+  ProfbenchGraderPrompt,
+  ProfbenchJudgeSolver,
+} from "./grader-prompts";
 
 export const PROFBENCH_DATASET = "nvidia/ProfBench";
 export const PROFBENCH_TASKS = 40;
@@ -96,28 +99,41 @@ export function buildJudgePrompt(
   task?: string,
   variant: ProfbenchGraderPrompt = "upstream"
 ): string {
-  const prefix = task === undefined ? "" : `Task:\n\n${task}\n\n`;
   const guidance = variant === "verified" ? VERIFIED_GUIDANCE : "";
-  return `${prefix}Response:\n\n${response}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. ${guidance}Only answer Yes or No.`;
+  return `${judgedResponse(response, task)}\n\nEvaluate whether the response above satisfies this criterion: ${criterion}. ${guidance}Set met to true if the criterion is satisfied and false if it is not.`;
+}
+
+export function judgedResponse(response: string, task?: string): string {
+  const prefix = task === undefined ? "" : `Task:\n\n${task}\n\n`;
+  return `${prefix}Response:\n\n${response}`;
+}
+
+export function buildDecisionsInstructions(
+  criterion: string,
+  variant: ProfbenchGraderPrompt = "upstream"
+): string {
+  const guidance = variant === "verified" ? ` ${VERIFIED_GUIDANCE.trim()}` : "";
+  return `Does the response satisfy this criterion: ${criterion}?${guidance}`;
 }
 
 export function profbenchJudgeSamples(
   record: Readonly<Record<string, unknown>>,
   includePrompt = false,
-  graderPrompt: ProfbenchGraderPrompt = "upstream"
+  graderPrompt: ProfbenchGraderPrompt = "upstream",
+  solver: ProfbenchJudgeSolver = "chat"
 ): readonly Sample[] {
   const row = parseRecord(record);
+  const task = includePrompt ? row.prompt : undefined;
   return row.rubrics.flatMap((c, i) =>
     PROFBENCH_RESPONSE_MODELS.map((model): Sample => {
       const response = row[`${model}_response`];
+      const criterion = c.criterion_description;
       return {
         id: `profbench-judge-${row.task_id}-${model}-${i}`,
-        input: buildJudgePrompt(
-          response,
-          c.criterion_description,
-          includePrompt ? row.prompt : undefined,
-          graderPrompt
-        ),
+        input:
+          solver === "decisions"
+            ? judgedResponse(response, task)
+            : buildJudgePrompt(response, criterion, task, graderPrompt),
         target: { text: c[`${model}_fulfilment`] ? "Yes" : "No" },
         metadata: {
           taskId: row.task_id,
@@ -125,6 +141,14 @@ export function profbenchJudgeSamples(
           responseModel: model,
           types: c.criterion_type,
           humanLabel: c[`${model}_fulfilment`],
+          ...(solver === "decisions"
+            ? {
+                decisionsInstructions: buildDecisionsInstructions(
+                  criterion,
+                  graderPrompt
+                ),
+              }
+            : {}),
         },
       };
     })
@@ -185,10 +209,12 @@ export function makeProfbenchDatasetLayer(
 export function makeProfbenchJudgeDatasetLayer(
   retryConfig?: RetryConfig,
   includePrompt = false,
-  graderPrompt: ProfbenchGraderPrompt = "upstream"
+  graderPrompt: ProfbenchGraderPrompt = "upstream",
+  solver: ProfbenchJudgeSolver = "chat"
 ): Layer<Dataset> {
   return makeProfbenchLayer(
-    (record) => profbenchJudgeSamples(record, includePrompt, graderPrompt),
+    (record) =>
+      profbenchJudgeSamples(record, includePrompt, graderPrompt, solver),
     PROFBENCH_JUDGE_SAMPLES,
     retryConfig
   );
