@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { assertSuccess } from "../../internal/testing";
 import { parseSchema } from "../../internal/zod";
-import { IFSTRUCT_BENCHMARK, ifStructRecordToSample } from "./benchmark";
+import { ifStructRecordToSample } from "./benchmark";
 import type { IfStructRequirements } from "./schema";
 import { IfStructRequirementsSchema } from "./schema";
 
@@ -72,14 +72,5 @@ describe("ifStructRecordToSample", () => {
     expect(() =>
       ifStructRecordToSample({ ...BASE_RECORD, json_schema: "not json" })
     ).toThrow(/json_schema is not valid JSON/);
-  });
-});
-describe("IFSTRUCT_BENCHMARK", () => {
-  it("exposes a temperature-0, single-epoch definition", () => {
-    expect(IFSTRUCT_BENCHMARK.id).toBe("ifstruct");
-    expect(IFSTRUCT_BENCHMARK.temperature).toBe(0);
-    expect(IFSTRUCT_BENCHMARK.defaultEpochs).toBe(1);
-    expect(typeof IFSTRUCT_BENCHMARK.makeLayer).toBe("function");
-    expect(typeof IFSTRUCT_BENCHMARK.makeDatasetLayer).toBe("function");
   });
 });

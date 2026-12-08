@@ -1,5 +1,3 @@
-import * as Result from "effect/Result";
-
 import type {
   Citation,
   ContentPart,
@@ -9,7 +7,7 @@ import type {
 } from "../harness/core";
 import { MessageRole } from "../harness/core";
 import { definedValues, isRecord } from "../internal/guards";
-import { firstZodIssueMessage, parseSchema } from "../internal/zod";
+import { parseOrThrow } from "../internal/zod";
 import type {
   AtifContentPart,
   AtifImageSource,
@@ -70,13 +68,11 @@ export function messagesToAtif(input: {
         ? undefined
         : { scorer_trajectory: input.scorerTrajectory },
   });
-  const parsed = parseSchema(AtifTrajectorySchema, trajectory);
-  if (Result.isFailure(parsed)) {
-    throw new Error(
-      `Invalid ATIF trajectory: ${firstZodIssueMessage(parsed.failure)}`
-    );
-  }
-  return parsed.success;
+  return parseOrThrow(
+    AtifTrajectorySchema,
+    trajectory,
+    "Invalid ATIF trajectory"
+  );
 }
 
 export function contentPartToPojo(part: ContentPart): Record<string, unknown> {

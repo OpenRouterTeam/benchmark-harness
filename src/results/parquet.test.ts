@@ -1064,6 +1064,53 @@ describe("mergeResultFilesToParquet", () => {
       weight: 3,
     });
   });
+  it("recomputes the primary score over every merged sample", async () => {
+    const fileRows = await Promise.all(
+      [ScoreValue.Correct, ScoreValue.Incorrect, ScoreValue.Correct].map(
+        (value, index) =>
+          readRows(
+            runResultToParquet({
+              result: {
+                metrics: {
+                  accuracy: value === ScoreValue.Correct ? 1 : 0,
+                  totalQuestions: 1,
+                  correctAnswers: value === ScoreValue.Correct ? 1 : 0,
+                  skippedQuestions: 0,
+                },
+                usage: USAGE,
+                sampleScores: [
+                  {
+                    sampleId: `s${index}`,
+                    epoch: 0,
+                    score: { value, answer: "A", explanation: "" },
+                  },
+                ],
+              },
+              meta: META,
+              primaryScore: { value: 0.5, weight: 1 },
+            })
+          )
+      )
+    );
+    const writer = new ByteWriter();
+    const merged = await mergeResultFilesToParquet({
+      files: fileRows.map((rows) => () => Promise.resolve(rows)),
+      meta: { task: META.task, model: META.model, createdAt: META.createdAt },
+      writer,
+      primaryScore: (result) => ({
+        value: result.sampleScores.length / 10,
+        weight: result.sampleScores.length,
+      }),
+    });
+    const rows = await readRows(Buffer.from(writer.getBuffer()));
+
+    expect(rows.every((row) => row.accuracy === 0.3)).toBe(true);
+    expect(JSON.parse(rows[0]!.primary_score!)).toEqual({
+      value: 0.3,
+      weight: 3,
+    });
+    expect(merged.summary?.primaryScore).toEqual({ value: 0.3, weight: 3 });
+  });
   it("keeps sample-grouped accuracy when no file has a primary score", async () => {
     const firstRows = await readRows(
       runResultToParquet({

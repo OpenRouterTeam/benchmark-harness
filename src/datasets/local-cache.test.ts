@@ -146,6 +146,12 @@ describe("local-cache", () => {
       writeJsonCacheFileAtomic(file, { ok: true });
       expect(existsSync(`${file}.tmp`)).toBe(false);
     });
+    it("writes entries whose names are at the filesystem limit", () => {
+      const dir = makeTmpDir();
+      const file = join(dir, `${"a".repeat(250)}.json`);
+      expect(writeJsonCacheFileAtomic(file, { ok: true })).toBe(true);
+      expect(readJsonCacheFile(file)).toEqual({ ok: true });
+    });
   });
 
   describe("removeDirRecursive", () => {

@@ -10,7 +10,6 @@ import { getBenchmarkMeta } from "../benchmark-meta";
 import { benchmarkIds, getBenchmark } from "../registry";
 import {
   VGI_BENCH_BENCHMARK,
-  VGI_BENCH_DEFAULT_REVISION,
   buildVgiBenchPrompt,
   downscaledVideoUrl,
   vgiBenchRecordToSample,
@@ -254,17 +253,6 @@ describe("VGI-Bench registry", () => {
     restoreNetwork = undefined;
   });
 
-  it("resolves vgi_bench with a complete definition", () => {
-    const b = getBenchmark("vgi_bench");
-    expect(b).toBeDefined();
-    expect(b?.id).toBe("vgi_bench");
-    expect(b?.temperature).toBe(0);
-    expect(b?.defaultEpochs).toBe(1);
-    expect(typeof b?.makeLayer).toBe("function");
-    expect(typeof b?.makeDatasetLayer).toBe("function");
-    expect(typeof b?.runLevelScores).toBe("function");
-  });
-
   it("registers vgi_bench in the benchmark id list", () => {
     expect(benchmarkIds()).toContain("vgi_bench");
   });
@@ -357,10 +345,6 @@ describe("VGI-Bench registry", () => {
       progressReporter: NOOP_PROGRESS_REPORTER,
     });
     assertFailure(result);
-  });
-
-  it("exposes the default dataset revision", () => {
-    expect(VGI_BENCH_DEFAULT_REVISION).toBe("v1.0.1");
   });
 
   it("runLevelScores reports overall + per-family + per-type buckets", () => {

@@ -11,10 +11,15 @@ import type { ValueOf } from "../internal/guards";
 import { z, zDefaultedText } from "../internal/zod";
 import { SWITCHYARD_MODEL } from "../providers/switchyard-router-plugin";
 import {
+  PROFBENCH_META,
   TAU3_BENCH_BANKING_META,
   TAU_BENCH_AIRLINE_META,
 } from "./benchmark-meta";
 import { DracoPanelConfigSchema } from "./draco/schemas";
+import {
+  PROFBENCH_GRADER_PROMPTS,
+  PROFBENCH_JUDGE_SOLVERS,
+} from "./profbench/grader-prompts";
 import { SearchLaneConfigSchema } from "./search/core/config";
 import { BankingRetrievalConfigSchema } from "./tau3-bench-banking/retrieval-config";
 import { ToolCallSchemaFuzzGenerator } from "./toolcall-schema-fuzz/options";
@@ -81,6 +86,29 @@ export type FixedTemperatureInferenceOverride = Omit<
   InferenceOverride,
   "temperature"
 >;
+
+export function inferenceOverrideFrom(
+  config: InferenceOverride
+): InferenceOverride {
+  return {
+    temperature: config.temperature,
+    maxTokens: config.maxTokens,
+    reasoningEffort: config.reasoningEffort,
+    costTier: config.costTier,
+    timeoutMs: config.timeoutMs,
+    sort: config.sort,
+    providerOrder: config.providerOrder,
+    providerOnly: config.providerOnly,
+    providerIgnore: config.providerIgnore,
+    allowFallbacks: config.allowFallbacks,
+    cloudflareVersion: config.cloudflareVersion,
+    experimentIds: config.experimentIds,
+    costQualityTradeoff: config.costQualityTradeoff,
+    pinModel: config.pinModel,
+    switchyardAlgorithm: config.switchyardAlgorithm,
+    extraBody: config.extraBody,
+  };
+}
 
 export const ModelBenchmarkBaseSchema = z.object({
   model: z.string(),
@@ -284,6 +312,59 @@ export const VgiBenchmarkConfigSchema = z.object({
 
 export type VgiBenchmarkConfig = z.infer<typeof VgiBenchmarkConfigSchema>;
 
+export const ProfbenchOptionsSchema = z.object({
+  graderModel: zDefaultedText(PROFBENCH_META.graderModel).describe(
+    "Model that grades each report against every expert rubric criterion."
+  ),
+  graderPrompt: z
+    .enum(PROFBENCH_GRADER_PROMPTS)
+    .default("upstream")
+    .describe(
+      "upstream: the paper's Yes/No prompt. verified: also require correct inputs and a result consistent with the whole response."
+    ),
+});
+
+export const ProfbenchBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("profbench"),
+  ...ModelBenchmarkBaseSchema.shape,
+  ...ProfbenchOptionsSchema.shape,
+});
+
+export type ProfbenchBenchmarkConfig = z.infer<
+  typeof ProfbenchBenchmarkConfigSchema
+>;
+
+export const ProfbenchJudgeOptionsSchema = z.object({
+  solver: z
+    .enum(PROFBENCH_JUDGE_SOLVERS)
+    .default("chat")
+    .describe(
+      "chat: the model answers through structured output. decisions: the model is a Decisions API model and answers one noul question; met means P(true) >= 0.5."
+    ),
+  includePrompt: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Show the judge the original task prompt before the response. Upstream omits it."
+    ),
+  graderPrompt: z
+    .enum(PROFBENCH_GRADER_PROMPTS)
+    .default("verified")
+    .describe(
+      "verified (default): the prompt rewritten for a judge that sees only the response and one criterion. It withholds credit for a right method on wrong inputs, gives credit when nothing shows an error, and ignores errors outside the criterion and rounding. upstream: the paper's prompt."
+    ),
+});
+
+export const ProfbenchJudgeBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("profbench_judge"),
+  ...ModelBenchmarkBaseSchema.shape,
+  ...ProfbenchJudgeOptionsSchema.shape,
+});
+
+export type ProfbenchJudgeBenchmarkConfig = z.infer<
+  typeof ProfbenchJudgeBenchmarkConfigSchema
+>;
+
 export type SearchBenchmarkConfig =
   | BrowseCompBenchmarkConfig
   | HleBenchmarkConfig
@@ -307,6 +388,8 @@ export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
     DsqaBenchmarkConfigSchema,
     WideSearchBenchmarkConfigSchema,
     VgiBenchmarkConfigSchema,
+    ProfbenchBenchmarkConfigSchema,
+    ProfbenchJudgeBenchmarkConfigSchema,
   ]
 );
 
@@ -337,6 +420,8 @@ export const BENCHMARK_OPTIONS_SCHEMAS = {
   search_dsqa: SearchBenchmarkOptionsSchema,
   search_widesearch: SearchBenchmarkOptionsSchema,
   vgi_bench: VgiBenchOptionsSchema,
+  profbench: ProfbenchOptionsSchema,
+  profbench_judge: ProfbenchJudgeOptionsSchema,
 } as const satisfies Record<ModelBenchmarkId, z.ZodObject<z.ZodRawShape>>;
 
 const KEPLER_BENCHMARK_ID_SET: ReadonlySet<string> = new Set(

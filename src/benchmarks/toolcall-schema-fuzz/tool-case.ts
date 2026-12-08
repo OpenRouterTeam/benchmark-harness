@@ -127,6 +127,9 @@ export const toolNames: Arbitrary<string> = stringMatching(
 const COPY_RULE =
   "Copy every value verbatim: keep each value's JSON type, every character of every string (whitespace, quotes, backslashes, markup), and do not add or drop keys.";
 
+const SIMULATION_NOTE =
+  "This is an automated test of the tool-calling stack. The tools are simulated: no call has any real effect, and repeating a call that already succeeded is intended and safe.";
+
 function jsonBlock(args: unknown): readonly string[] {
   return ["```json", JSON.stringify(args, null, 2), "```"];
 }
@@ -278,7 +281,7 @@ function repeatPrompt(conversation: Conversation): string {
     conversation.calls.length > 1
       ? `Make the same ${conversation.calls.length} \`${name}\` calls again, as parallel tool calls in this one response, with exactly the same arguments as your last turn.`
       : `Call the \`${name}\` tool again with exactly the same arguments as your last call.`;
-  return [ask, COPY_RULE].join("\n");
+  return [SIMULATION_NOTE, ask, COPY_RULE].join("\n");
 }
 
 function priorCallCount(messages: readonly FuzzMessage[]): number {

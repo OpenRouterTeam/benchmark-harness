@@ -17,7 +17,7 @@ import type { AggregateMetrics, SampleScore } from "../harness/metric";
 import { aggregateScores } from "../harness/metric";
 import type { RunResult } from "../harness/run";
 import { definedValues } from "../internal/guards";
-import { firstZodIssueMessage, parseSchema, z } from "../internal/zod";
+import { parseOrThrow, parseSchema, z } from "../internal/zod";
 import {
   citationToPojo,
   contentPartToPojo,
@@ -159,6 +159,9 @@ export interface MergeResultFilesInput {
   readonly meta: ResultRowsParquetMeta;
   readonly writer: Writer;
   readonly runLevelScores?: (result: RunResult) => readonly ExtraScore[];
+  readonly primaryScore?: (
+    result: RunResult
+  ) => BenchmarkPrimaryScore | undefined;
 }
 
 export interface MergedResultFiles {
@@ -217,17 +220,22 @@ export async function mergeResultFilesToParquet(
 ): Promise<MergedResultFiles> {
   const { files, meta, writer } = input;
   const createdAt = meta.createdAt ?? formatIso(nowUnsafe());
-  const scan = await scanResultFiles(
+  const fileScan = await scanResultFiles(
     files,
-    input.runLevelScores === undefined
+    input.runLevelScores === undefined && input.primaryScore === undefined
       ? rowsToSampleScores
       : rowsToScoredSamples
   );
-  const extraScores = input.runLevelScores?.({
-    metrics: aggregateScores(scan.sampleScores),
-    usage: scan.usage,
-    sampleScores: scan.sampleScores,
-  });
+  const mergedResult: RunResult = {
+    metrics: aggregateScores(fileScan.sampleScores),
+    usage: fileScan.usage,
+    sampleScores: fileScan.sampleScores,
+  };
+  const scan: ResultFilesScan =
+    input.primaryScore === undefined
+      ? fileScan
+      : { ...fileScan, primaryScore: input.primaryScore(mergedResult) };
+  const extraScores = input.runLevelScores?.(mergedResult);
   const runColumns = mergedRunColumns(scan, {
     ...meta,
     createdAt,
@@ -631,13 +639,11 @@ export function readResultRows(
   file: AsyncBuffer
 ): Promise<readonly BenchmarkResultRow[]> {
   return parquetReadObjects({ file }).then((decoded) => {
-    const result = parseSchema(z.array(BenchmarkResultRowSchema), decoded);
-    if (Result.isFailure(result)) {
-      throw new Error(
-        `Invalid benchmark result row: ${firstZodIssueMessage(result.failure)}`
-      );
-    }
-    return result.success;
+    return parseOrThrow(
+      z.array(BenchmarkResultRowSchema),
+      decoded,
+      "Invalid benchmark result row"
+    );
   });
 }
 
@@ -739,13 +745,7 @@ function parseJsonColumn<T>(
   if (raw === null || raw === undefined) {
     return undefined;
   }
-  const parsed = parseSchema(schema, JSON.parse(raw));
-  if (Result.isFailure(parsed)) {
-    throw new Error(
-      `Invalid result column: ${firstZodIssueMessage(parsed.failure)}`
-    );
-  }
-  return parsed.success;
+  return parseOrThrow(schema, JSON.parse(raw), "Invalid result column");
 }
 
 function extraScoresToJson(
