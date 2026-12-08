@@ -119,13 +119,12 @@ export interface DecisionsJudgeResult {
   readonly latencyMs?: number;
 }
 
-function decisionsUsage(usage: DecisionsUsage, latencyMs: number | undefined) {
+function decisionsUsage(usage: DecisionsUsage) {
   return definedValues({
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
     totalTokens: usage.inputTokens + usage.outputTokens,
     totalCost: usage.totalCost,
-    generationTimeMs: latencyMs,
   });
 }
 
@@ -171,7 +170,8 @@ export function decisionsJudgeSolver(
         output: {
           completion,
           message,
-          usage: decisionsUsage(result.usage, result.latencyMs),
+          usage: decisionsUsage(result.usage),
+          generationTimeMs: result.latencyMs,
         },
         messages: [...state.messages, message],
         completed: true,

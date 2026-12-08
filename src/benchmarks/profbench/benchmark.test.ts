@@ -298,7 +298,7 @@ describe("profbench_judge decisions solver", () => {
         latencyMs: 420,
       })
     );
-    expect(solved.output?.usage?.generationTimeMs).toBe(420);
+    expect(solved.output?.generationTimeMs).toBe(420);
   });
 
   it("marks not met below 0.5", async () => {
