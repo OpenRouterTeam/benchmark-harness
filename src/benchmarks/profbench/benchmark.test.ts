@@ -290,6 +290,17 @@ describe("profbench_judge decisions solver", () => {
     expect(score.value).toBe(ScoreValue.Correct);
   });
 
+  it("records the decisions call latency as generation time", async () => {
+    const { solved } = await solve(
+      succeed({
+        answer: { kind: "noul", probability: 0.7 },
+        usage,
+        latencyMs: 420,
+      })
+    );
+    expect(solved.output?.usage?.generationTimeMs).toBe(420);
+  });
+
   it("marks not met below 0.5", async () => {
     const { solved } = await solve(
       succeed({ answer: { kind: "noul", probability: 0.49 }, usage })
