@@ -1,3 +1,4 @@
+import { currentTimeMillis } from "effect/Clock";
 import type { Effect } from "effect/Effect";
 import { fail, gen, mapError, succeed, timeoutOrElse } from "effect/Effect";
 import { identity } from "effect/Function";
@@ -112,6 +113,12 @@ export function decisionsCompletion(answer: DecisionNoulAnswer): string {
     : JSON.stringify({ refusal: true });
 }
 
+export interface DecisionsJudgeResult {
+  readonly answer: DecisionNoulAnswer;
+  readonly usage: DecisionsUsage;
+  readonly latencyMs?: number;
+}
+
 function decisionsUsage(usage: DecisionsUsage) {
   return definedValues({
     inputTokens: usage.inputTokens,
@@ -121,14 +128,22 @@ function decisionsUsage(usage: DecisionsUsage) {
   });
 }
 
+function timed<A, E, R>(
+  effect: Effect<A, E, R>
+): Effect<A & { readonly latencyMs: number }, E, R> {
+  return gen(function* () {
+    const startedAt = yield* currentTimeMillis;
+    const result = yield* effect;
+    const latencyMs = (yield* currentTimeMillis) - startedAt;
+    return { ...result, latencyMs };
+  });
+}
+
 export function decisionsJudgeSolver(
   ask: (
     state: string,
     instructions: string
-  ) => Effect<
-    { readonly answer: DecisionNoulAnswer; readonly usage: DecisionsUsage },
-    ModelError
-  >
+  ) => Effect<DecisionsJudgeResult, ModelError>
 ): SolverService {
   return (state) =>
     gen(function* () {
@@ -152,7 +167,12 @@ export function decisionsJudgeSolver(
       };
       return {
         ...state,
-        output: { completion, message, usage: decisionsUsage(result.usage) },
+        output: {
+          completion,
+          message,
+          usage: decisionsUsage(result.usage),
+          generationTimeMs: result.latencyMs,
+        },
         messages: [...state.messages, message],
         completed: true,
       };
@@ -174,10 +194,12 @@ function makeDecisionsSolverLayer(
       return Solver.of(
         decisionsJudgeSolver((state, instructions) =>
           retrySalted(
-            decisionNoul(client, target, model, state, {
-              type: "noul",
-              instructions,
-            }).pipe(
+            timed(
+              decisionNoul(client, target, model, state, {
+                type: "noul",
+                instructions,
+              })
+            ).pipe(
               mapError(toModelError),
               timeoutMs === undefined || timeoutMs <= 0
                 ? identity
