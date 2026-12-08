@@ -349,9 +349,9 @@ export const ProfbenchJudgeOptionsSchema = z.object({
     ),
   graderPrompt: z
     .enum(PROFBENCH_GRADER_PROMPTS)
-    .default("upstream")
+    .default("verified")
     .describe(
-      "upstream: the paper's Yes/No prompt. verified: also require correct inputs and a result consistent with the whole response."
+      "verified (default): the prompt rewritten for a judge that sees only the response and one criterion. It withholds credit for a right method on wrong inputs, gives credit when nothing shows an error, and ignores errors outside the criterion and rounding. upstream: the paper's prompt."
     ),
 });
 

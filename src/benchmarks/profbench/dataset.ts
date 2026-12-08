@@ -119,7 +119,7 @@ export function buildDecisionsInstructions(
 export function profbenchJudgeSamples(
   record: Readonly<Record<string, unknown>>,
   includePrompt = false,
-  graderPrompt: ProfbenchGraderPrompt = "upstream",
+  graderPrompt: ProfbenchGraderPrompt = "verified",
   solver: ProfbenchJudgeSolver = "chat"
 ): readonly Sample[] {
   const row = parseRecord(record);
@@ -209,7 +209,7 @@ export function makeProfbenchDatasetLayer(
 export function makeProfbenchJudgeDatasetLayer(
   retryConfig?: RetryConfig,
   includePrompt = false,
-  graderPrompt: ProfbenchGraderPrompt = "upstream",
+  graderPrompt: ProfbenchGraderPrompt = "verified",
   solver: ProfbenchJudgeSolver = "chat"
 ): Layer<Dataset> {
   return makeProfbenchLayer(

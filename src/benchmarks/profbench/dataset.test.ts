@@ -52,18 +52,18 @@ describe("profbenchReportSamples", () => {
 });
 
 describe("profbenchJudgeSamples", () => {
-  it("emits one sample per response and criterion with the upstream prompt", () => {
-    const samples = profbenchJudgeSamples(ROW);
+  it("emits one sample per response and criterion, defaulting to the verified prompt", () => {
+    const samples = profbenchJudgeSamples(ROW, false, "upstream");
     expect(samples).toHaveLength(6);
     const grok = samples.find((s) => s.id === "profbench-judge-Fin-0-grok4-0");
     expect(grok?.input).toBe(
       "Response:\n\ngrok report\n\nEvaluate whether the response above satisfies this criterion: Uses a DCF. Set met to true if the criterion is satisfied and false if it is not."
     );
-    const withTask = profbenchJudgeSamples(ROW, true)[0];
+    const withTask = profbenchJudgeSamples(ROW, true, "upstream")[0];
     expect(withTask?.input).toStartWith(
       "Task:\n\nValue the company.\n\nResponse:\n\no3 report"
     );
-    const verified = profbenchJudgeSamples(ROW, false, "verified")[0];
+    const verified = profbenchJudgeSamples(ROW)[0];
     expect(verified?.input).toContain("Avoid two opposite mistakes");
     expect(verified?.input).toEndWith(
       "Set met to true if the criterion is satisfied and false if it is not."
