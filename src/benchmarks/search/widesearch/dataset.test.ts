@@ -8,6 +8,7 @@ import {
 import type { Effect } from "effect/Effect";
 import { flatMap, provide, runPromise } from "effect/Effect";
 
+import { fetchStub } from "../../../../test/helpers/fetch-stub";
 import { Dataset } from "../../../harness/dataset";
 import { assertFailure, assertSuccess } from "../../../internal/testing";
 import {
@@ -33,7 +34,7 @@ let restoreFetch: (() => void) | undefined;
 
 function stubFetch(): void {
   const original = globalThis.fetch;
-  globalThis.fetch = (input, init) => {
+  globalThis.fetch = fetchStub((input, init) => {
     const request =
       input instanceof Request ? input : new Request(String(input), init);
     const headers: Record<string, string> = {};
@@ -42,7 +43,7 @@ function stubFetch(): void {
     });
     headersByRequest.push(headers);
     return Promise.resolve(new Response("not the pinned WideSearch dataset"));
-  };
+  });
   restoreFetch = () => {
     globalThis.fetch = original;
     restoreFetch = undefined;

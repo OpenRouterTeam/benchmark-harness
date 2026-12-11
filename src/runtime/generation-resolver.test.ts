@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 
 import { flatMap, provideService, runPromise, succeed } from "effect/Effect";
 
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import {
   recordGenerationId,
   withAuxiliaryUsage,
@@ -34,11 +35,11 @@ function mockFetch(
   handler: (url: string) => Response
 ): () => readonly string[] {
   const calls: string[] = [];
-  globalThis.fetch = (input) => {
+  globalThis.fetch = fetchStub((input) => {
     const url = typeof input === "string" ? input : new Request(input).url;
     calls.push(url);
     return Promise.resolve(handler(url));
-  };
+  });
   return () => calls;
 }
 
@@ -237,12 +238,12 @@ describe("makeOpenRouterGenerationResolver", () => {
   });
   it("refuses redirects on the generation lookup", async () => {
     let request: Request | undefined;
-    globalThis.fetch = (input, init) => {
+    globalThis.fetch = fetchStub((input, init) => {
       request = input instanceof Request ? input : new Request(input, init);
       return Promise.resolve(
         jsonResponse({ data: { response_cache_source_id: "gen-original" } })
       );
-    };
+    });
     const resolver = makeOpenRouterGenerationResolver({
       apiKey: "test-key",
       baseUrl: "https://example.com",
@@ -257,12 +258,12 @@ describe("makeOpenRouterGenerationResolver", () => {
 
   it("sends filtered trace headers on the lookup without touching auth", async () => {
     let request: Request | undefined;
-    globalThis.fetch = (input, init) => {
+    globalThis.fetch = fetchStub((input, init) => {
       request = input instanceof Request ? input : new Request(input, init);
       return Promise.resolve(
         jsonResponse({ data: { response_cache_source_id: "gen-original" } })
       );
-    };
+    });
     const traceparent =
       "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
     const resolver = makeOpenRouterGenerationResolver({

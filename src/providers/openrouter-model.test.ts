@@ -5,6 +5,7 @@ import { gen, provide, runPromiseExit } from "effect/Effect";
 import { provide as layerProvide } from "effect/Layer";
 
 import { assertSuccess } from "../../test/helpers/exit-asserts";
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import { Model } from "../harness/model";
 import { fetchHttpClientLayer } from "../internal/http-client";
 import { makeOpenRouterModelLayer } from "./openrouter-model";
@@ -21,7 +22,8 @@ function withFunctionCall(stream: string): string {
         typeof event !== "object" ||
         event === null ||
         !("type" in event) ||
-        event.type !== "response.completed"
+        event.type !== "response.completed" ||
+        !("response" in event)
       ) {
         return line;
       }
@@ -74,13 +76,13 @@ describe("openrouter-model", () => {
     );
     const originalFetch = globalThis.fetch;
     let request: Request | undefined;
-    globalThis.fetch = async (input, init) => {
+    globalThis.fetch = fetchStub(async (input, init) => {
       request = input instanceof Request ? input : new Request(input, init);
       return new Response(stream, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });
-    };
+    });
     restore = () => {
       globalThis.fetch = originalFetch;
     };
@@ -152,13 +154,13 @@ describe("openrouter-model", () => {
     );
     const originalFetch = globalThis.fetch;
     let request: Request | undefined;
-    globalThis.fetch = async (input, init) => {
+    globalThis.fetch = fetchStub(async (input, init) => {
       request = input instanceof Request ? input : new Request(input, init);
       return new Response(stream, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });
-    };
+    });
     restore = () => {
       globalThis.fetch = originalFetch;
     };

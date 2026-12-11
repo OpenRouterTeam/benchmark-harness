@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { provide, runPromise, runSync } from "effect/Effect";
 import { make as makeSemaphore } from "effect/Semaphore";
 
+import { fetchStub } from "../../../test/helpers/fetch-stub";
 import { MessageRole, ScoreValue } from "../../harness/core";
 import { isRecord } from "../../internal/guards";
 import { fetchHttpClientLayer } from "../../internal/http-client";
@@ -451,10 +452,10 @@ describe("ensureAirlineData", () => {
 
   it("serves the in-process copy without a network request", async () => {
     let requestCount = 0;
-    const stub: typeof global.fetch = () => {
+    const stub = fetchStub(() => {
       requestCount += 1;
       return Promise.resolve(new Response("unexpected", { status: 500 }));
-    };
+    });
     global.fetch = stub;
     seedAirlineDataCache(makeTestData());
 

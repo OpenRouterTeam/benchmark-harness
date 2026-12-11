@@ -7,6 +7,7 @@ import {
 import { fail, flatMap, provide, retry, succeed, suspend } from "effect/Effect";
 import { runCollect } from "effect/Stream";
 
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import { Dataset } from "../harness/dataset";
 import { runHarnessPromise } from "../internal/effect-logger";
 import {
@@ -33,7 +34,7 @@ let restoreFetch: (() => void) | undefined;
 
 function stubFetch(response: unknown): void {
   const original = globalThis.fetch;
-  const stub: typeof fetch = (input, init) => {
+  const stub = fetchStub((input, init) => {
     const req =
       input instanceof Request ? input : new Request(String(input), init);
     const headers: Record<string, string> = {};
@@ -47,7 +48,7 @@ function stubFetch(response: unknown): void {
         headers: { "content-type": "application/json" },
       })
     );
-  };
+  });
   globalThis.fetch = stub;
   restoreFetch = () => {
     globalThis.fetch = original;

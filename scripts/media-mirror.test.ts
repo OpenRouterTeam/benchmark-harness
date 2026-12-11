@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { S3Client, S3File } from "bun";
 
 import { z } from "../src/internal/zod";
+import { fetchStub } from "../test/helpers/fetch-stub";
 import {
   describeFailure,
   fetchHfRowPages,
@@ -88,7 +89,7 @@ describe("describeFailure", () => {
 describe("fetchHfRowPages", () => {
   test("pages through rows, validates each row, and surfaces the resolved revision", async () => {
     const requested: URL[] = [];
-    globalThis.fetch = async (input) => {
+    globalThis.fetch = fetchStub(async (input) => {
       const url = new URL(String(input));
       requested.push(url);
       const offset = Number(url.searchParams.get("offset"));
@@ -100,7 +101,7 @@ describe("fetchHfRowPages", () => {
         { rows, num_rows_total: 3 },
         { headers: { "x-revision": "deadbeef" } }
       );
-    };
+    });
     const pages = [];
     for await (const page of fetchHfRowPages(
       {
@@ -127,8 +128,9 @@ describe("fetchHfRowPages", () => {
   });
 
   test("rejects rows that do not match the schema", async () => {
-    globalThis.fetch = async () =>
-      Response.json({ rows: [{ row: { id: 1 } }], num_rows_total: 1 });
+    globalThis.fetch = fetchStub(async () =>
+      Response.json({ rows: [{ row: { id: 1 } }], num_rows_total: 1 })
+    );
     const iterate = async () => {
       for await (const _page of fetchHfRowPages(
         { dataset: "org/ds", config: "default", split: "test", revision: "v1" },
@@ -196,29 +198,37 @@ describe("verifyPublished", () => {
   const expected = { sha256: sha256Hex(bytes), contentType: "image/png" };
 
   test("accepts a public object with matching bytes and content type", async () => {
-    globalThis.fetch = async () =>
-      new Response(bytes, {
-        headers: { "content-type": "image/png; charset=binary" },
-      });
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response(bytes, {
+          headers: { "content-type": "image/png; charset=binary" },
+        })
+    );
     await expect(
       verifyPublished("https://mirror.example/k", expected)
     ).resolves.toBeUndefined();
   });
 
   test("rejects a non-2xx response, different bytes, or different content type", async () => {
-    globalThis.fetch = async () => new Response(null, { status: 404 });
+    globalThis.fetch = fetchStub(
+      async () => new Response(null, { status: 404 })
+    );
     await expect(
       verifyPublished("https://mirror.example/k", expected)
     ).rejects.toThrow("HTTP 404");
-    globalThis.fetch = async () =>
-      new Response(new Uint8Array([9, 9, 9]), {
-        headers: { "content-type": "image/png" },
-      });
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response(new Uint8Array([9, 9, 9]), {
+          headers: { "content-type": "image/png" },
+        })
+    );
     await expect(
       verifyPublished("https://mirror.example/k", expected)
     ).rejects.toThrow("readback verification");
-    globalThis.fetch = async () =>
-      new Response(bytes, { headers: { "content-type": "image/jpeg" } });
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response(bytes, { headers: { "content-type": "image/jpeg" } })
+    );
     await expect(
       verifyPublished("https://mirror.example/k", expected)
     ).rejects.toThrow("readback verification");

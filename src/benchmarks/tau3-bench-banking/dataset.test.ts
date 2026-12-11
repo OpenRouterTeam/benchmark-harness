@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { flatMap, provide, runPromise } from "effect/Effect";
 
+import { fetchStub } from "../../../test/helpers/fetch-stub";
 import { Dataset } from "../../harness/dataset";
 import { bankingRecordToSample, makeBankingDatasetLayer } from "./dataset";
 import {
@@ -73,7 +74,7 @@ describe("tau3-bench-banking dataset", () => {
   describe("makeBankingDatasetLayer", () => {
     it("loads pinned tasks before resolving dataset size", async () => {
       seedBankingTasksRawCache("");
-      global.fetch = async () => Response.json(fixtureTasks);
+      global.fetch = fetchStub(async () => Response.json(fixtureTasks));
       const layer = makeBankingDatasetLayer();
       const size = await runPromise(
         Dataset.pipe(
@@ -86,13 +87,13 @@ describe("tau3-bench-banking dataset", () => {
     it("retries a transient fetch failure per the retry config", async () => {
       seedBankingTasksRawCache("");
       let fetchCalls = 0;
-      global.fetch = async () => {
+      global.fetch = fetchStub(async () => {
         fetchCalls++;
         if (fetchCalls === 1) {
           return new Response("upstream hiccup", { status: 503 });
         }
         return Response.json(fixtureTasks);
-      };
+      });
       const layer = makeBankingDatasetLayer({ baseDelayMs: 0, maxRetries: 1 });
       const size = await runPromise(
         Dataset.pipe(
@@ -106,10 +107,10 @@ describe("tau3-bench-banking dataset", () => {
     it("does not retry when maxRetries is 0", async () => {
       seedBankingTasksRawCache("");
       let fetchCalls = 0;
-      global.fetch = async () => {
+      global.fetch = fetchStub(async () => {
         fetchCalls++;
         return new Response("upstream hiccup", { status: 503 });
-      };
+      });
       const layer = makeBankingDatasetLayer({ baseDelayMs: 0, maxRetries: 0 });
       await expect(
         runPromise(

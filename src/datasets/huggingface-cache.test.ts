@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { flatMap, provide } from "effect/Effect";
 
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import { Dataset } from "../harness/dataset";
 import { runHarnessPromise } from "../internal/effect-logger";
 import { makeHfDatasetLayer } from "./huggingface";
@@ -33,13 +34,13 @@ let restoreFetch: (() => void) | undefined;
 function stubFetch(response: unknown): void {
   const original = globalThis.fetch;
   fetchCount = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = fetchStub(async () => {
     fetchCount += 1;
     return new Response(JSON.stringify(response), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
-  };
+  });
   restoreFetch = () => {
     globalThis.fetch = original;
     restoreFetch = undefined;
@@ -49,10 +50,10 @@ function stubFetch(response: unknown): void {
 function stubFetchStatus(status: number): void {
   const original = globalThis.fetch;
   fetchCount = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = fetchStub(async () => {
     fetchCount += 1;
     return new Response("<html>Service Unavailable</html>", { status });
-  };
+  });
   restoreFetch = () => {
     globalThis.fetch = original;
     restoreFetch = undefined;
