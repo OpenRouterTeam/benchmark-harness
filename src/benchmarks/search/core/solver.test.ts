@@ -153,6 +153,7 @@ describe("searchSolver", () => {
       model: "openai/gpt-5.4-nano",
       instructions: "Research it.",
       lane: LANE,
+      reasoningEffort: "high",
     });
     const state = await runSolver(
       solver(
@@ -192,6 +193,7 @@ describe("searchSolver", () => {
       model: "m",
       instructions: DEEP_RESEARCH_INSTRUCTIONS,
       lane: LANE,
+      reasoningEffort: "high",
     });
     const state = await runSolver(
       solver(
@@ -223,6 +225,7 @@ describe("searchSolver", () => {
         model: "m",
         instructions: DEEP_RESEARCH_INSTRUCTIONS,
         lane: LANE,
+        reasoningEffort: "high",
       }
     );
     const state = await runSolver(
@@ -241,7 +244,7 @@ describe("searchSolver", () => {
       fixtureService(fixtureResult({ text: "x" }), (body) => {
         sent = body;
       }),
-      { model: "m", instructions: "i", lane: LANE }
+      { model: "m", instructions: "i", lane: LANE, reasoningEffort: "high" }
     );
     const state = await runSolver(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -272,6 +275,7 @@ describe("searchSolver", () => {
         instructions: "i",
         lane: makeLane({ providerFlags: ["alpha", "beta:value"] }),
         endpointId: "endpoint",
+        reasoningEffort: "high",
       }
     );
     await runSolver(
@@ -291,7 +295,7 @@ describe("searchSolver", () => {
           return effectSucceed(fixtureResult({ text: "x" }));
         },
       },
-      { model: "m", instructions: "i", lane: LANE }
+      { model: "m", instructions: "i", lane: LANE, reasoningEffort: "high" }
     );
     await runSolver(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -311,6 +315,7 @@ describe("searchSolver", () => {
         model: "m",
         instructions: "i",
         lane: makeLane({ providerFlags: ["alpha"] }),
+        reasoningEffort: "high",
       }
     );
     await runSolver(
@@ -334,6 +339,7 @@ describe("searchSolver", () => {
         instructions: "i",
         lane: LANE,
         experimentIds: ["jev-finish-deesc", "control"],
+        reasoningEffort: "high",
       }
     );
     await runSolver(
@@ -347,7 +353,7 @@ describe("searchSolver", () => {
     ["openrouter/auto", "auto-router"],
     ["openrouter/auto-beta", "auto-beta-router"],
     ["typesafe/jev-router", "jev-router"],
-  ] as const)("%s routing", (model, pluginId) => {
+  ] as const)("%s routing", (model: string, pluginId: string) => {
     it.each(["plugin", "server-tool"] as const)(
       "forwards high alongside search %s requests",
       async (webSearch) => {
@@ -367,6 +373,7 @@ describe("searchSolver", () => {
             lane: makeLane({ webSearch, maxResults: 4 }),
             costTier: "high",
             costQualityTradeoff: 8,
+            reasoningEffort: "high",
           }
         );
         const state = await runSolver(
@@ -407,6 +414,7 @@ describe("searchSolver", () => {
         instructions: "i",
         lane: makeLane({ webSearch: "plugin", maxResults: 4 }),
         extraBody: { plugins: [{ id: "file-parser" }] },
+        reasoningEffort: "high",
       }
     );
     await runSolver(
@@ -436,6 +444,7 @@ describe("searchSolver", () => {
         instructions: "i",
         lane: makeLane({ webSearch: "plugin", maxResults: 4 }),
         switchyardAlgorithm: "stage",
+        reasoningEffort: "high",
       }
     );
     const state = await runSolver(
@@ -463,6 +472,7 @@ describe("searchSolver", () => {
         instructions: "i",
         lane: LANE,
         switchyardAlgorithm: "stage",
+        reasoningEffort: "high",
       }
     );
     await runSolver(
@@ -486,6 +496,7 @@ describe("searchSolver", () => {
         instructions: "i",
         lane: LANE,
         switchyardAlgorithm: "stage",
+        reasoningEffort: "high",
       }
     );
     await runSolver(
@@ -501,6 +512,7 @@ describe("searchSolver", () => {
         model: "m",
         instructions: "i",
         lane: LANE,
+        reasoningEffort: "high",
       }
     );
     const state = await runSolver(
@@ -553,6 +565,7 @@ describe("searchSolver", () => {
       model: "m",
       instructions: "i",
       lane: LANE,
+      reasoningEffort: "high",
     });
     await runPromise(
       solver({
@@ -588,6 +601,7 @@ describe("searchSolver", () => {
       instructions: "i",
       lane: LANE,
       retry: { maxRetries: 0 },
+      reasoningEffort: "high",
     });
     const exit = await runSolverExit(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -612,6 +626,7 @@ describe("searchSolver", () => {
       instructions: "i",
       lane: LANE,
       retry: { maxRetries: 3, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const state = await runSolver(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -641,6 +656,7 @@ describe("searchSolver", () => {
       instructions: "i",
       lane: LANE,
       retry: { maxRetries: 3, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const state = await runSolver(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -672,6 +688,7 @@ describe("searchSolver", () => {
       instructions: "i",
       lane: LANE,
       retry: { maxRetries: 2, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const state = await runSolver(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -696,6 +713,7 @@ describe("searchSolver", () => {
       instructions: "i",
       lane: LANE,
       retry: { maxRetries: 2, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const exit = await runSolverExit(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -725,6 +743,7 @@ describe("searchSolver", () => {
       instructions: "i",
       lane: LANE,
       retry: { maxRetries: 2, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const exit = await runSolverExit(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))
@@ -775,6 +794,7 @@ describe("searchSolver", () => {
       lane: LANE,
       timeoutMs: 25,
       retry: { maxRetries: 1, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const state = await runSolver(
       solver({
@@ -802,6 +822,7 @@ describe("searchSolver", () => {
       instructions: "i",
       lane: LANE,
       retry: { maxRetries: 1, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const exit = await runSolverExit(
       solver(initialTaskState({ id: "s", input: "q", target: { text: "t" } }))

@@ -20,6 +20,7 @@ const BASE = {
   model: "openai/gpt-5.4-nano",
   instructions: "Research the question.",
   problem: "Who founded Exa?",
+  reasoningEffort: "high",
 } as const;
 describe("buildSearchRequestBody", () => {
   it("builds a server-tool body with web_search and maxToolCalls", () => {

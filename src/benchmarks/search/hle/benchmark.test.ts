@@ -159,6 +159,7 @@ describe("makeHleSolver", () => {
       instructions: "research it",
       lane: makeLane(),
       versionOverride: "worker-version",
+      reasoningEffort: "high",
     });
     const state = await runPromise(
       solver(initialTaskState(SAMPLE)).pipe(
@@ -218,6 +219,7 @@ describe("makeHleSolver", () => {
       instructions: "research it",
       lane: makeLane(),
       retry: { maxRetries: 2, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     await runPromise(
       solver(initialTaskState(SAMPLE)).pipe(
@@ -240,6 +242,7 @@ describe("makeHleSolver", () => {
       instructions: "research it",
       lane: makeLane(),
       retry: { maxRetries: 0 },
+      reasoningEffort: "high",
     });
     const state = await runPromise(
       solver(initialTaskState(SAMPLE)).pipe(
