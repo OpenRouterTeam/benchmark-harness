@@ -13,11 +13,10 @@
     "src/**/*.mts",
     "src/**/*.ts",
     "src/**/*.tsx",
-    "src/bun-test.d.ts"
+    "src/bun-test.d.ts",
+    "test/helpers/**/*.ts"
   ],
   "exclude": [
-    "src/**/*.test.ts",
-    "test",
     "node_modules",
     "dist"
   ]
