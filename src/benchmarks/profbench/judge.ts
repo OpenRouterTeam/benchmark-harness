@@ -33,11 +33,7 @@ import type { ProfbenchJudgeBenchmarkConfig } from "../benchmark-config";
 import { inferenceOverrideFrom } from "../benchmark-config";
 import { PROFBENCH_JUDGE_META } from "../benchmark-meta";
 import { defineSingleTurnBenchmark } from "../define-single-turn-benchmark";
-import type {
-  Benchmark,
-  BenchmarkPrimaryScore,
-  BenchmarkRunInput,
-} from "../types";
+import type { Benchmark, BenchmarkPrimaryScore } from "../types";
 import {
   PROFBENCH_RESPONSE_MODELS,
   makeProfbenchJudgeDatasetLayer,
@@ -338,7 +334,7 @@ const PROFBENCH_JUDGE_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   runLevelScores: (result) => [
     { name: "profbench_judge", metrics: profbenchJudgeMetrics(result) },
   ],
-  makeSolverLayer: (config, input: BenchmarkRunInput) =>
+  makeSolverLayer: (config, input) =>
     config.solver === "decisions"
       ? makeDecisionsSolverLayer(
           config.model,
