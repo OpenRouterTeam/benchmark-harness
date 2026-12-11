@@ -5,7 +5,11 @@ import type { AsyncBuffer } from "hyparquet";
 import { parquetMetadata } from "hyparquet";
 import { ByteWriter } from "hyparquet-writer";
 
-import type { ModelMessage, ResponseItem } from "../harness/core";
+import type {
+  ModelMessage,
+  ResponseItem,
+  ScorerTrajectory,
+} from "../harness/core";
 import { MessageRole, ScoreValue } from "../harness/core";
 import type { SampleScore } from "../harness/metric";
 import { assertSuccess, assertFailure } from "../internal/testing";
@@ -243,7 +247,7 @@ describe("runResultToParquet", () => {
           verdicts: [{ id: "c1", verdict: "MET", weight: 2 }],
         },
       ],
-    } as const;
+    } satisfies ScorerTrajectory;
     const bufferWithJudgeRuns = runResultToParquet({
       result: {
         metrics: METRICS,
@@ -1180,7 +1184,10 @@ describe("mergeResultFilesToParquet", () => {
     const firstRows = await readRows(
       runResultToParquet({
         result: RESULT,
-        meta: { ...META, benchmarkConfig: { maxTokens: 128 } },
+        meta: {
+          ...META,
+          benchmarkConfig: { ...META.benchmarkConfig, maxTokens: 128 },
+        },
         primaryScore: { value: 0.25, weight: 4 },
       })
     );
@@ -1191,7 +1198,9 @@ describe("mergeResultFilesToParquet", () => {
     const rows = await readRows(bytes);
 
     expect(merged.summary).toEqual(summarizeChunkRows(rows));
-    expect(merged.benchmarkConfig).toBe(firstRows[0]!.benchmark_config);
+    const firstConfig = firstRows[0]!.benchmark_config;
+    assert(firstConfig !== undefined);
+    expect(merged.benchmarkConfig).toBe(firstConfig);
     expect(merged.benchmarkConfig).not.toBeNull();
     expect(
       rows.every((row) => row.benchmark_config === merged.benchmarkConfig)

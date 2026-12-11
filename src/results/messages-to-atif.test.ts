@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import assert from "node:assert";
 
 import { assertSuccess } from "../internal/testing";
 import { parseSchema } from "../internal/zod";
@@ -276,6 +277,7 @@ describe("messagesToAtif", () => {
         { role: "assistant", content: "Answer" },
       ],
     });
+    assert(trajectory !== null);
     const parsed = parseSchema(AtifTrajectorySchema, trajectory);
     assertSuccess(parsed);
     expect(parsed.success).toEqual(trajectory);

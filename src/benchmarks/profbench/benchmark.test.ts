@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import type { ResponsesRequest } from "@openrouter/sdk/models";
 import { runPromise, succeed } from "effect/Effect";
 import * as Result from "effect/Result";
 
@@ -7,7 +8,6 @@ import { ScoreValue } from "../../harness/core";
 import type { TaskState } from "../../harness/core";
 import type { RunResult } from "../../harness/run";
 import type {
-  ResponsesRequest,
   ResponsesResult,
   ResponsesService,
 } from "../../providers/responses-client";

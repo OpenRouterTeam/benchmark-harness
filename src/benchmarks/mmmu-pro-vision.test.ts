@@ -107,7 +107,11 @@ describe("MMMU Pro Vision benchmark registry", () => {
     const result = await runBenchmarkById({
       benchmarkId: "mmmu_pro_vision",
       apiKey: "unused",
-      benchmarkConfig: { benchmarkId: "mmmu_pro_vision", model: "test/model" },
+      benchmarkConfig: {
+        benchmarkId: "mmmu_pro_vision",
+        model: "test/model",
+        reasoningEffort: "high",
+      },
       epochs: 1,
       maxConcurrency: 1,
       range: { start: 0, end: 1 },

@@ -41,7 +41,7 @@ function recordingModel(record: { config: GenerateConfig | undefined }): {
 const SAMPLE = { id: "gpqa_diamond-0", input: "q", target: { text: "A" } };
 
 async function runSolver(
-  opts?: Parameters<typeof gpqaSolver>[1]
+  opts: Parameters<typeof gpqaSolver>[1]
 ): Promise<GenerateConfig | undefined> {
   const record: {
     config: GenerateConfig | undefined;

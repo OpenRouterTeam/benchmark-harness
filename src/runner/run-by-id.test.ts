@@ -34,6 +34,7 @@ const INJECTED_BENCHMARK: Benchmark<InjectedBenchmarkRunConfig> = {
 const INJECTED_CONFIG = {
   benchmarkId: "injected_benchmark",
   model: "injected/model",
+  reasoningEffort: "high",
   options: { subset: "all" },
 } as const;
 
@@ -75,6 +76,8 @@ describe("benchmark runner by id", () => {
       benchmarkConfig: {
         benchmarkId: "search_hle",
         model: "injected/model",
+        reasoningEffort: "high",
+        lane: { webSearch: "server-tool", engine: "auto" },
       },
       epochs: 1,
       maxConcurrency: 1,

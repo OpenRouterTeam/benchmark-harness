@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import assert from "node:assert";
 
 import { gridShapeDraws } from "../grid";
 import { FuzzScenario } from "../tool-case";
@@ -69,7 +70,8 @@ describe("realisticCases", () => {
     const single = cases.find(
       (entry) => entry.scenario === FuzzScenario.Single
     );
-    expect(single?.messages).toEqual([
+    assert(single !== undefined);
+    expect(single.messages).toEqual([
       { role: "user", content: ENTRY.prompts.first },
       {
         role: "assistant",
@@ -86,13 +88,13 @@ describe("realisticCases", () => {
         ],
       },
       { role: "tool", tool_call_id: "call_0", content: '{"ok":true}' },
-      { role: "user", content: single?.prompt },
+      { role: "user", content: single.prompt },
     ]);
-    expect(single?.prompt).toContain("again with exactly the same arguments");
-    expect(single?.prompt).toContain(
+    expect(single.prompt).toContain("again with exactly the same arguments");
+    expect(single.prompt).toContain(
       "The tools are simulated: no call has any real effect"
     );
-    expect(single?.calls).toEqual([{ name: ENTRY.name, args: ENTRY.args[0] }]);
+    expect(single.calls).toEqual([{ name: ENTRY.name, args: ENTRY.args[0] }]);
   });
 
   it("repeats the latest call after an earlier tool turn", () => {
