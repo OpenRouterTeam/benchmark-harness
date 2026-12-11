@@ -86,7 +86,11 @@ describe("benchmark registry", () => {
       })
     ).toBe(true);
     expect(
-      isSearchBenchmarkConfig({ benchmarkId: "gpqa_diamond", model: "model" })
+      isSearchBenchmarkConfig({
+        benchmarkId: "gpqa_diamond",
+        model: "model",
+        reasoningEffort: "high",
+      })
     ).toBe(false);
   });
 

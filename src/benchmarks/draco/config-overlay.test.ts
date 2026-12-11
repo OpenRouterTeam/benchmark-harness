@@ -158,7 +158,9 @@ describe("resolveDracoRunConfig", () => {
       engine: "openrouter",
       environment: { type: "container_reference", containerId: "sess_test" },
     } as const;
-    const tools = [{ type: "openrouter:shell", parameters }];
+    const tools = [
+      { type: "openrouter:shell", parameters },
+    ] satisfies DracoPanelConfig["tools"];
     try {
       await writeFile(
         join(directory, "config.json"),

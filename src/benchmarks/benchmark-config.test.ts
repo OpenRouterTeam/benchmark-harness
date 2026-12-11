@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import assert from "node:assert";
 import { spawnSync } from "node:child_process";
 
 import { SWITCHYARD_ALGORITHMS } from "../harness/constants";
@@ -36,6 +37,7 @@ describe("benchmark config", () => {
     });
 
     assertSuccess(result);
+    assert("extraBody" in result.success);
     expect(result.success.extraBody).toEqual({
       deferred_tools: { protocol: "v1", profile: "universal" },
     });
@@ -67,6 +69,7 @@ describe("benchmark config", () => {
 
     assertSuccess(result);
     expect(result.success.benchmarkId).toBe("search_hle");
+    assert("lane" in result.success);
     expect(result.success.lane).toEqual({
       webSearch: "server-tool",
       engine: "auto",
@@ -101,6 +104,7 @@ describe("benchmark config", () => {
     });
 
     assertSuccess(result);
+    assert("reasoningEffort" in result.success);
     expect(result.success.reasoningEffort).toBe("auto");
   });
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import assert from "node:assert";
 
 import { blockNetwork } from "../../../test/helpers/block-network";
 import { NOOP_PROGRESS_REPORTER } from "../../harness/progress";
@@ -272,6 +273,7 @@ describe("VGI-Bench registry", () => {
     });
     assertSuccess(result);
     expect(result.success.benchmarkId).toBe("vgi_bench");
+    assert("downscaledVideos" in result.success);
     expect(result.success.downscaledVideos).toBe(false);
   });
 
@@ -284,6 +286,7 @@ describe("VGI-Bench registry", () => {
       datasetRevision: "v1.0.0",
     });
     assertSuccess(result);
+    assert("downscaledVideos" in result.success);
     expect(result.success.downscaledVideos).toBe(true);
     expect(result.success.datasetRevision).toBe("v1.0.0");
   });
@@ -296,6 +299,7 @@ describe("VGI-Bench registry", () => {
       videoProcessing: "agentic",
     });
     assertSuccess(result);
+    assert("videoProcessing" in result.success);
     expect(result.success.videoProcessing).toBe("agentic");
   });
 
@@ -307,6 +311,7 @@ describe("VGI-Bench registry", () => {
       youtubeVideos: true,
     });
     assertSuccess(enabled);
+    assert("youtubeVideos" in enabled.success);
     expect(enabled.success.youtubeVideos).toBe(true);
     const defaulted = parseSchema(BenchmarkRunConfigSchema, {
       benchmarkId: "vgi_bench",
@@ -314,6 +319,7 @@ describe("VGI-Bench registry", () => {
       reasoningEffort: "high",
     });
     assertSuccess(defaulted);
+    assert("youtubeVideos" in defaulted.success);
     expect(defaulted.success.youtubeVideos).toBe(false);
   });
 
@@ -336,6 +342,8 @@ describe("VGI-Bench registry", () => {
         benchmarkId: "vgi_bench",
         model: "test/model",
         reasoningEffort: "high",
+        downscaledVideos: false,
+        youtubeVideos: false,
       },
       epochs: 1,
       maxConcurrency: 1,

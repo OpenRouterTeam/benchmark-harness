@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { assertFailure, assertSuccess } from "../internal/testing";
 import { parseSchema } from "../internal/zod";
+import type { AtifTrajectory } from "./atif-schema";
 import {
   AtifAudioSourceSchema,
   AtifContentPartSchema,
@@ -88,7 +89,7 @@ const VALID_TRAJECTORY = {
       steps: [{ step_id: 1, source: "agent", message: "Done." }],
     },
   ],
-} as const;
+} satisfies AtifTrajectory;
 
 describe("AtifTrajectorySchema", () => {
   it("parses a valid multimodal trajectory with tools and a subagent", () => {
