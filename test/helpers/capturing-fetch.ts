@@ -1,3 +1,5 @@
+import { fetchStub } from "./fetch-stub";
+
 export interface CapturingFetch {
   readonly firstRequestHeaders: () => Headers | undefined;
   readonly restore: () => void;
@@ -9,7 +11,7 @@ export function installCapturingFetch(
 ): CapturingFetch {
   const original = globalThis.fetch;
   let captured: Headers | undefined;
-  const stub: typeof fetch = async (input, init) => {
+  const stub = fetchStub(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     if (captured === undefined) {
       captured = request.headers;
@@ -18,7 +20,7 @@ export function installCapturingFetch(
       status: 200,
       headers: { "content-type": contentType },
     });
-  };
+  });
   globalThis.fetch = stub;
   return {
     firstRequestHeaders: () => captured,

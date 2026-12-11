@@ -1,4 +1,5 @@
 import { isRecord } from "../../src/internal/guards";
+import { fetchStub } from "./fetch-stub";
 
 export interface CapturedRequest {
   readonly url: string;
@@ -13,7 +14,7 @@ export function installFetchSequence(
 ): () => void {
   const original = globalThis.fetch;
   let responseIndex = 0;
-  const stub: typeof fetch = async (input, init) => {
+  const stub = fetchStub(async (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
     const rawBody = await req.clone().text();
     captured.push({
@@ -27,7 +28,7 @@ export function installFetchSequence(
       status: 200,
       headers: { "content-type": "application/json" },
     });
-  };
+  });
   globalThis.fetch = stub;
   return () => {
     globalThis.fetch = original;

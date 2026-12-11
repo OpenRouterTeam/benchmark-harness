@@ -8,6 +8,7 @@ import { provide as layerProvide } from "effect/Layer";
 import { getOrThrow } from "effect/Option";
 
 import { assertFailure, assertSuccess } from "../../test/helpers/exit-asserts";
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import { ProviderSort } from "../internal/enums";
 import { isRecord } from "../internal/guards";
 import { fetchHttpClientLayer } from "../internal/http-client";
@@ -49,7 +50,7 @@ function installFetchStub(
   }
 ): () => void {
   const original = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
+  globalThis.fetch = fetchStub(async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const headers: Record<string, string> = {};
     for (const [key, value] of request.headers.entries()) {
@@ -68,7 +69,7 @@ function installFetchStub(
         ...(status === 429 && { "retry-after": "0" }),
       },
     });
-  };
+  });
   return () => {
     globalThis.fetch = original;
   };
@@ -294,7 +295,7 @@ describe("responses-model", () => {
               encrypted_content: "opaque",
             },
           ],
-          genConfig: {},
+          genConfig: { reasoningEffort: "high" },
         },
         responses
       )
@@ -464,7 +465,7 @@ describe("responses-model", () => {
     ["openrouter/auto", "auto-router"],
     ["openrouter/auto-beta", "auto-beta-router"],
     ["typesafe/jev-router", "jev-router"],
-  ] as const)("%s cost tiers", (model, pluginId) => {
+  ] as const)("%s cost tiers", (model: string, pluginId: string) => {
     it.each(["low", "medium", "high"] as const)(
       "preserves %s on subsequent turns without experiment headers",
       async (tier) => {
@@ -765,7 +766,7 @@ describe("responses-model", () => {
         const model = yield* ResponsesModel;
         return yield* model.generate(
           [],
-          {},
+          { reasoningEffort: "high" },
           { onStreamEvent: (event) => events.push(event) }
         );
       }).pipe(provide(layer.pipe(layerProvide(fetchHttpClientLayer))))
@@ -815,23 +816,25 @@ describe("responses-model", () => {
   it("preserves response headers when streaming times out", async () => {
     const original = globalThis.fetch;
     const streamGate = new Promise<void>(() => {});
-    globalThis.fetch = async () =>
-      new Response(
-        new ReadableStream({
-          start: async (controller) => {
-            await streamGate;
-            controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
-            controller.close();
-          },
-        }),
-        {
-          status: 200,
-          headers: {
-            "content-type": "text/event-stream",
-            "cf-ray": "ray-timeout",
-          },
-        }
-      );
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start: async (controller) => {
+              await streamGate;
+              controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
+              controller.close();
+            },
+          }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "text/event-stream",
+              "cf-ray": "ray-timeout",
+            },
+          }
+        )
+    );
     restore = () => {
       globalThis.fetch = original;
     };

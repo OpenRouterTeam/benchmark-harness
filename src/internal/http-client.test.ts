@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { flatMap, provide, runPromise } from "effect/Effect";
 import { HttpClient } from "effect/http";
 
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import {
   fetchHttpClientLayer,
   TEST_carriesRedirectSurvivingCredential,
@@ -11,8 +12,7 @@ import {
 const originalFetch = globalThis.fetch;
 
 function stubFetch(body: string): typeof fetch {
-  return (() =>
-    Promise.resolve(new Response(body, { status: 200 }))) as typeof fetch;
+  return fetchStub(() => Promise.resolve(new Response(body, { status: 200 })));
 }
 
 async function getText(
@@ -35,13 +35,10 @@ describe("fetchHttpClientLayer", () => {
 
   it("refuses redirects only for requests carrying an Access token", async () => {
     let redirect: RequestRedirect | undefined;
-    globalThis.fetch = ((
-      _input: string | URL | Request,
-      init?: RequestInit
-    ) => {
+    globalThis.fetch = fetchStub((_input, init) => {
       redirect = init?.redirect;
       return Promise.resolve(new Response("ok", { status: 200 }));
-    }) as typeof fetch;
+    });
     await getText("https://example.invalid/a");
     expect(redirect).toBeUndefined();
     await getText("https://example.invalid/b", { Authorization: "Bearer k" });

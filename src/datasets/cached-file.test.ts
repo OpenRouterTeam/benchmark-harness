@@ -14,6 +14,8 @@ import { join } from "effect/Fiber";
 import { isFailure } from "effect/Result";
 import { TestClock } from "effect/testing";
 
+import { fetchStub } from "../../test/helpers/fetch-stub";
+import type { FetchHandler } from "../../test/helpers/fetch-stub";
 import { fetchHttpClientLayer } from "../internal/http-client";
 import type { CacheStore } from "./cache-store";
 import {
@@ -66,7 +68,7 @@ function run(
 
 describe("fetchCachedTextFile", () => {
   let originalFetch: typeof global.fetch;
-  let requestCount: number;
+  let requestCount = 0;
   let sentHeaders: Headers[];
 
   beforeEach(() => {
@@ -80,13 +82,16 @@ describe("fetchCachedTextFile", () => {
   });
 
   function stubFetch(responses: readonly Response[]): void {
-    const stub: typeof global.fetch = (_input, init) => {
+    const stub: FetchHandler = (_input, init) => {
       const response = responses[Math.min(requestCount, responses.length - 1)];
+      if (response === undefined) {
+        throw new Error("stubFetch needs at least one response");
+      }
       requestCount += 1;
       sentHeaders.push(new Headers(init?.headers));
       return Promise.resolve(response.clone());
     };
-    global.fetch = stub;
+    global.fetch = fetchStub(stub);
   }
 
   it("stores the downloaded body under the url key", async () => {
@@ -226,7 +231,7 @@ describe("fetchCachedTextFile", () => {
       const clock = yield* TestClock.testClockWith((testClock) =>
         succeed(testClock)
       );
-      const timedFetch: typeof global.fetch = (input, init) => {
+      const timedFetch: FetchHandler = (input, init) => {
         requestedAt.push(clock.currentTimeMillisUnsafe());
         return stubbedFetch(input, init);
       };
@@ -349,12 +354,12 @@ describe("fetchCachedTextFile", () => {
     const failed = new Response("slow down", { status: 429 });
     const recovered = new Response("recovered", { status: 200 });
     const served: Response[] = [];
-    global.fetch = () => {
+    global.fetch = fetchStub(() => {
       const response = served.length === 0 ? failed : recovered;
       served.push(response);
       requestCount += 1;
       return Promise.resolve(response);
-    };
+    });
     const { store } = makeMemoryStore();
 
     await expect(

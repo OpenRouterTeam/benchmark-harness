@@ -16,6 +16,7 @@ import {
 import { getOrThrow } from "effect/Option";
 
 import { assertFailure } from "../../test/helpers/exit-asserts";
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import { isSystemicModelError } from "../harness/core";
 import { assertSuccess as assertResultSuccess } from "../internal/testing";
 import { parseSchema, z } from "../internal/zod";
@@ -622,7 +623,7 @@ describe("makeResponsesLayer", () => {
     async (traceHeaders, expected) => {
       const previousFetch = globalThis.fetch;
       const redirects: RequestRedirect[] = [];
-      globalThis.fetch = async (request) => {
+      globalThis.fetch = fetchStub(async (request) => {
         assert(request instanceof Request);
         redirects.push(request.redirect);
         await request.text();
@@ -630,7 +631,7 @@ describe("makeResponsesLayer", () => {
           JSON.stringify({ id: "r", output: [], usage: undefined }),
           { status: 200, headers: { "content-type": "application/json" } }
         );
-      };
+      });
       try {
         await runPromise(
           gen(function* run() {
@@ -682,7 +683,7 @@ describe("makeResponsesLayer", () => {
       },
     ] as const;
     const captured: { body: unknown; isStream: boolean; chunks: number }[] = [];
-    globalThis.fetch = async (request, init) => {
+    globalThis.fetch = fetchStub(async (request, init) => {
       assert(request instanceof Request);
       assert(init === undefined);
       const isStream = request.body !== null;
@@ -698,7 +699,7 @@ describe("makeResponsesLayer", () => {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });
-    };
+    });
     try {
       await runPromise(
         gen(function* run() {
@@ -754,14 +755,14 @@ describe("makeResponsesLayer", () => {
     const originalFetch = globalThis.fetch;
     const stream = await readStreamFixture();
     const capturedBodies: unknown[] = [];
-    globalThis.fetch = async (request) => {
+    globalThis.fetch = fetchStub(async (request) => {
       assert(request instanceof Request);
       capturedBodies.push(await request.json());
       return new Response(stream, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });
-    };
+    });
     try {
       await runPromise(
         gen(function* run() {
@@ -793,7 +794,7 @@ describe("makeResponsesLayer", () => {
     const stream = await readStreamFixture();
     const capturedBodies: unknown[] = [];
     let capturedHeaders: Headers | undefined;
-    globalThis.fetch = async (input, init) => {
+    globalThis.fetch = fetchStub(async (input, init) => {
       const request =
         input instanceof Request ? input : new Request(input, init);
       capturedBodies.push(await request.clone().json());
@@ -802,7 +803,7 @@ describe("makeResponsesLayer", () => {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });
-    };
+    });
     try {
       const ids = await runPromise(
         withFreshGenerationIds(
@@ -858,7 +859,7 @@ describe("makeResponsesLayer", () => {
       const originalFetch = globalThis.fetch;
       const stream = await readStreamFixture();
       const capturedBodies: unknown[] = [];
-      globalThis.fetch = async (input, init) => {
+      globalThis.fetch = fetchStub(async (input, init) => {
         const request =
           input instanceof Request ? input : new Request(input, init);
         capturedBodies.push(await request.clone().json());
@@ -866,7 +867,7 @@ describe("makeResponsesLayer", () => {
           status: 200,
           headers: { "content-type": "text/event-stream" },
         });
-      };
+      });
       try {
         await runPromise(
           gen(function* run() {
@@ -922,15 +923,17 @@ describe("makeResponsesLayer", () => {
   it("records the cache source id from the response header on cache hits", async () => {
     const originalFetch = globalThis.fetch;
     const stream = await readStreamFixture();
-    globalThis.fetch = async () =>
-      new Response(stream, {
-        status: 200,
-        headers: {
-          "content-type": "text/event-stream",
-          "x-openrouter-cache-status": "HIT",
-          "x-openrouter-cache-source-id": "gen-source",
-        },
-      });
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response(stream, {
+          status: 200,
+          headers: {
+            "content-type": "text/event-stream",
+            "x-openrouter-cache-status": "HIT",
+            "x-openrouter-cache-source-id": "gen-source",
+          },
+        })
+    );
     try {
       const entries = await runPromise(
         withFreshGenerationIds(
@@ -965,15 +968,17 @@ describe("makeResponsesLayer", () => {
   });
   it("preserves response headers on a failed SDK stream", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () =>
-      new Response('data: {"type":"error","message":"upstream"}\n\n', {
-        status: 200,
-        headers: {
-          "content-type": "text/event-stream",
-          "cf-ray": "ray-123",
-          "x-request-id": "req-456",
-        },
-      });
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response('data: {"type":"error","message":"upstream"}\n\n', {
+          status: 200,
+          headers: {
+            "content-type": "text/event-stream",
+            "cf-ray": "ray-123",
+            "x-request-id": "req-456",
+          },
+        })
+    );
     try {
       const exit = await runPromiseExit(
         gen(function* run() {
@@ -1003,11 +1008,13 @@ describe("makeResponsesLayer", () => {
   });
   it("classifies malformed SSE as a retryable response failure", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () =>
-      new Response("data: {not-json}\n\n", {
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-      });
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response("data: {not-json}\n\n", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        })
+    );
     try {
       const exit = await runPromiseExit(
         gen(function* run() {
@@ -1038,7 +1045,7 @@ describe("makeResponsesLayer", () => {
     const stream = await readStreamFixture();
     const capturedBodies: unknown[] = [];
     let capturedHeaders: Headers | undefined;
-    globalThis.fetch = async (input, init) => {
+    globalThis.fetch = fetchStub(async (input, init) => {
       const request =
         input instanceof Request ? input : new Request(input, init);
       capturedBodies.push(await request.clone().json());
@@ -1047,7 +1054,7 @@ describe("makeResponsesLayer", () => {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });
-    };
+    });
     try {
       await runPromise(
         gen(function* run() {
@@ -1083,7 +1090,7 @@ describe("makeResponsesLayer", () => {
     const originalFetch = globalThis.fetch;
     const stream = await readStreamFixture();
     let capturedHeaders: Headers | undefined;
-    globalThis.fetch = async (input, init) => {
+    globalThis.fetch = fetchStub(async (input, init) => {
       const request =
         input instanceof Request ? input : new Request(input, init);
       capturedHeaders = request.headers;
@@ -1091,7 +1098,7 @@ describe("makeResponsesLayer", () => {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });
-    };
+    });
     try {
       await runPromise(
         gen(function* run() {
@@ -1120,14 +1127,16 @@ describe("makeResponsesLayer", () => {
   it("warns when a retried run misses the response cache", async () => {
     const originalFetch = globalThis.fetch;
     const stream = await readStreamFixture();
-    globalThis.fetch = async () =>
-      new Response(stream, {
-        status: 200,
-        headers: {
-          "content-type": "text/event-stream",
-          "x-openrouter-cache-status": "MISS",
-        },
-      });
+    globalThis.fetch = fetchStub(
+      async () =>
+        new Response(stream, {
+          status: 200,
+          headers: {
+            "content-type": "text/event-stream",
+            "x-openrouter-cache-status": "MISS",
+          },
+        })
+    );
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       await runPromise(

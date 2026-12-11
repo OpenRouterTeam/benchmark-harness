@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { S3File } from "bun";
 import { S3Client } from "bun";
 
+import { fetchStub } from "../test/helpers/fetch-stub";
 import { mirrorMmmuProMedia } from "./mirror-mmmu-pro-media";
 
 const revision = "a".repeat(40);
@@ -32,7 +33,10 @@ const originalEnv = Object.fromEntries(
   Object.keys(env).map((name) => [name, process.env[name]])
 );
 const originalFetch = globalThis.fetch;
-const uploads = new Map<string, { bytes: Uint8Array; contentType: string }>();
+const uploads = new Map<
+  string,
+  { bytes: Uint8Array<ArrayBuffer>; contentType: string }
+>();
 let writes: number;
 let directory: string;
 let restoreStorage: () => void;
@@ -56,7 +60,10 @@ beforeEach(async () => {
           }
           return { size: existing.bytes.byteLength };
         },
-        write: async (data: Uint8Array, options: { type: string }) => {
+        write: async (
+          data: Uint8Array<ArrayBuffer>,
+          options: { type: string }
+        ) => {
           writes += 1;
           uploads.set(`/${key}`, { bytes: data, contentType: options.type });
           return data.length;
@@ -64,7 +71,7 @@ beforeEach(async () => {
       }) as unknown as S3File
   );
   restoreStorage = () => storage.mockRestore();
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = fetchStub(async (input) => {
     const url = new URL(String(input));
     if (url.pathname === "/rows") {
       return Response.json(
@@ -82,7 +89,7 @@ beforeEach(async () => {
         headers: { "content-type": uploaded.contentType },
       }
     );
-  };
+  });
 });
 
 afterEach(async () => {

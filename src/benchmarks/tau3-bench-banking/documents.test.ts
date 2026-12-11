@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { provide, runPromise } from "effect/Effect";
 import { make as makeSemaphore } from "effect/Semaphore";
 
+import { fetchStub } from "../../../test/helpers/fetch-stub";
 import { fetchHttpClientLayer } from "../../internal/http-client";
 import {
   ensureAllBankingDocuments,
@@ -117,13 +118,13 @@ describe("Banking Documents", () => {
           { id: "doc_test_002", title: "Two", content: "Second document." },
         ],
       ]);
-      global.fetch = async (input, init) => {
+      global.fetch = fetchStub(async (input, init) => {
         const request = new Request(input, init);
         requestedUrls.push(request.url);
         const responseBody = responses.get(request.url);
         assert(responseBody !== undefined);
         return Response.json(responseBody);
-      };
+      });
       const semaphore = await runPromise(makeSemaphore(1));
       const load = ensureAllBankingDocuments(semaphore).pipe(
         provide(fetchHttpClientLayer)
@@ -152,12 +153,12 @@ describe("Banking Documents", () => {
           { id: "doc_test_001", title: "One", content: "First document." },
         ],
       ]);
-      global.fetch = async (input, init) => {
+      global.fetch = fetchStub(async (input, init) => {
         const request = new Request(input, init);
         const responseBody = responses.get(request.url);
         assert(responseBody !== undefined);
         return Response.json(responseBody);
-      };
+      });
       const semaphore = await runPromise(makeSemaphore(1));
       await runPromise(
         ensureAllBankingDocuments(semaphore).pipe(provide(fetchHttpClientLayer))
@@ -181,11 +182,11 @@ describe("Banking Documents", () => {
             { id: "doc_test_001", title: "One", content: "First document." },
           ],
         ]);
-        global.fetch = async (input, init) => {
+        global.fetch = fetchStub(async (input, init) => {
           const responseBody = responses.get(new Request(input, init).url);
           assert(responseBody !== undefined);
           return Response.json(responseBody);
-        };
+        });
         const semaphore = await runPromise(makeSemaphore(1));
         await runPromise(
           ensureAllBankingDocuments(semaphore).pipe(
@@ -194,10 +195,10 @@ describe("Banking Documents", () => {
         );
         seedBankingDocumentsCache([]);
         const requestedUrls: string[] = [];
-        global.fetch = async (input, init) => {
+        global.fetch = fetchStub(async (input, init) => {
           requestedUrls.push(new Request(input, init).url);
           return new Response("rate limited", { status: 403 });
-        };
+        });
 
         await runPromise(
           ensureAllBankingDocuments(semaphore).pipe(

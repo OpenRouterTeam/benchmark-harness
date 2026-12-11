@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { gen, provide, runPromise } from "effect/Effect";
 import { runCollect } from "effect/Stream";
 
+import { fetchStub } from "../../../../test/helpers/fetch-stub";
 import { Dataset } from "../../../harness/dataset";
 import { assertFailure, assertSuccess } from "../../../internal/testing";
 import {
@@ -51,7 +52,7 @@ function stubFetch(
   status = 200
 ): void {
   const original = globalThis.fetch;
-  globalThis.fetch = (input, init) => {
+  globalThis.fetch = fetchStub((input, init) => {
     const request =
       input instanceof Request ? input : new Request(String(input), init);
     requestUrls.push(request.url);
@@ -61,7 +62,7 @@ function stubFetch(
         headers: { "content-type": "application/json" },
       })
     );
-  };
+  });
   restoreFetch = () => {
     globalThis.fetch = original;
     restoreFetch = undefined;

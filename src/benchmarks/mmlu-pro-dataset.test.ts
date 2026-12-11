@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { flatMap, provide, runPromise } from "effect/Effect";
 import { runCollect } from "effect/Stream";
 
+import { fetchStub } from "../../test/helpers/fetch-stub";
 import { Dataset } from "../harness/dataset";
 import { mmluProRecordToSample } from "./mmlu-pro";
 import { makeMmluProFewShotDatasetLayer } from "./mmlu-pro-dataset";
@@ -35,7 +36,7 @@ let restoreFetch: (() => void) | undefined;
 
 function stubFetch(): void {
   const original = globalThis.fetch;
-  globalThis.fetch = (input, init) => {
+  globalThis.fetch = fetchStub((input, init) => {
     const request =
       input instanceof Request ? input : new Request(String(input), init);
     const url = new URL(request.url);
@@ -53,7 +54,7 @@ function stubFetch(): void {
         headers: { "content-type": "application/json" },
       })
     );
-  };
+  });
   restoreFetch = () => {
     globalThis.fetch = original;
     restoreFetch = undefined;
