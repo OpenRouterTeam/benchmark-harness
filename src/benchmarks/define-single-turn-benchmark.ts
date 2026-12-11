@@ -40,13 +40,13 @@ export interface SingleTurnBenchmarkDefinition<
   readonly scorer: ScorerService;
   readonly makeScorerLayer?: (
     config: C,
-    input: BenchmarkRunInput
+    input: BenchmarkRunInput<BenchmarkRunConfig>
   ) => Layer<Scorer, Error, HttpClient.HttpClient>;
   readonly runLevelScores?: Benchmark["runLevelScores"];
   readonly makeSolver: (model: ModelService, config: C) => SolverService;
   readonly makeSolverLayer?: (
     config: C,
-    input: BenchmarkRunInput
+    input: BenchmarkRunInput<BenchmarkRunConfig>
   ) => Layer<Solver, Error, HttpClient.HttpClient> | undefined;
 }
 
@@ -55,7 +55,7 @@ export function defineSingleTurnBenchmark<
     readonly model: string;
     readonly models?: readonly string[];
   },
->(definition: SingleTurnBenchmarkDefinition<C>): Benchmark {
+>(definition: SingleTurnBenchmarkDefinition<C>): Benchmark<BenchmarkRunConfig> {
   function selectDatasetLayer(
     config: C,
     retryConfig?: RetryConfig
@@ -79,7 +79,7 @@ export function defineSingleTurnBenchmark<
   }
 
   function makeLayer(
-    input: BenchmarkRunInput
+    input: BenchmarkRunInput<BenchmarkRunConfig>
   ): Layer<Dataset | Solver | Scorer, Error, HttpClient.HttpClient> {
     const { benchmarkConfig } = input;
     if (!definition.isConfig(benchmarkConfig)) {
