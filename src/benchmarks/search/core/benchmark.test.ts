@@ -27,6 +27,7 @@ import {
 import { Solver } from "../../../harness/solver";
 import { ProviderSort, WebSearchEngine } from "../../../internal/enums";
 import { fetchHttpClientLayer } from "../../../internal/http-client";
+import type { SearchBenchmarkConfig } from "../../benchmark-config";
 import type { BenchmarkRunInput } from "../../types";
 import {
   makeSearchBenchmarkLayer,
@@ -38,6 +39,7 @@ describe("searchSolverOptionsFromConfig", () => {
     benchmarkId: "search_hle",
     model: "model",
     lane: { webSearch: "server-tool", engine: "auto" },
+    reasoningEffort: "high",
   } as const;
 
   it("keeps extraBody for the request", () => {
@@ -77,7 +79,7 @@ describe("searchSolverOptionsFromConfig", () => {
       allowFallbacks: false,
       cloudflareVersion: "worker-version",
       switchyardAlgorithm: "stage",
-    } as const;
+    } satisfies SearchBenchmarkConfig;
     const options = searchSolverOptionsFromConfig({
       config,
       instructions: "instructions",
@@ -90,7 +92,11 @@ describe("searchSolverOptionsFromConfig", () => {
     expect(options).toEqual({
       model: "openai/gpt-5.4-nano",
       instructions: "instructions",
-      lane: { webSearch: "server-tool", engine: "exa", maxAgentTurns: 3 },
+      lane: {
+        webSearch: "server-tool",
+        engine: WebSearchEngine.Exa,
+        maxAgentTurns: 3,
+      },
       maxOutputTokens: 123,
       temperature: 0.2,
       reasoningEffort: "high",
@@ -98,7 +104,7 @@ describe("searchSolverOptionsFromConfig", () => {
       costQualityTradeoff: 4,
       timeoutMs: 456,
       endpointId: "endpoint",
-      sort: "latency",
+      sort: ProviderSort.Latency,
       providerOrder: ["openai", "azure"],
       providerOnly: ["openai", "azure"],
       providerIgnore: ["bedrock"],
@@ -189,6 +195,7 @@ describe("makeSearchBenchmarkLayer", () => {
           benchmarkId: "search_hle",
           model: "openai/gpt-5",
           lane: { webSearch: "server-tool", engine: "auto" },
+          reasoningEffort: "high",
         },
         traceHeaders: {
           traceparent:

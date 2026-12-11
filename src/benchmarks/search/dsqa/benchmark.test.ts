@@ -129,6 +129,7 @@ describe("DSQA benchmark", () => {
       model: "m",
       instructions: "research it",
       lane: makeLane(),
+      reasoningEffort: "high",
     });
     const state = await runPromise(
       solver(initialTaskState(SAMPLE)).pipe(
@@ -154,6 +155,7 @@ describe("DSQA benchmark", () => {
       instructions: "research it",
       lane: makeLane(),
       retry: { maxRetries: 2, baseDelayMs: 1 },
+      reasoningEffort: "high",
     });
     const state = await runPromise(
       solver(initialTaskState(SAMPLE)).pipe(
@@ -192,6 +194,7 @@ describe("DSQA benchmark", () => {
       instructions: "research it",
       lane: makeLane(),
       retry: { maxRetries: 0 },
+      reasoningEffort: "high",
     });
     const state = await runPromise(
       solver(initialTaskState(SAMPLE)).pipe(

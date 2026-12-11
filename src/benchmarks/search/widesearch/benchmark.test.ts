@@ -87,6 +87,7 @@ describe("makeWideSearchSolver", () => {
         instructions: "research it",
         lane: lane(),
         versionOverride: "worker-version",
+        reasoningEffort: "high",
       })(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
@@ -115,6 +116,7 @@ describe("makeWideSearchSolver", () => {
         instructions: "research it",
         lane: lane(),
         retry: { maxRetries: 0 },
+        reasoningEffort: "high",
       })(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
@@ -154,6 +156,7 @@ describe("makeWideSearchSolver", () => {
         instructions: "research it",
         lane: lane(),
         retry: { maxRetries: 2, baseDelayMs: 1 },
+        reasoningEffort: "high",
       })(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
