@@ -5,6 +5,7 @@ import type { HttpClient, HttpClientError } from "effect/http";
 import { HttpClientRequest } from "effect/http";
 import * as Result from "effect/Result";
 
+import { parseRetryAfterMs } from "../../datasets/cached-file";
 import type {
   CostTier,
   ReasoningEffort,
@@ -223,7 +224,13 @@ function requestCompletion(
         const text = yield* response.text.pipe(mapError(readError));
         const message = `OpenRouter HTTP ${response.status}: ${text}`;
         if (response.status === 429 || response.status >= 500) {
-          return yield* new ModelError({ status: response.status, message });
+          return yield* new ModelError(
+            definedValues({
+              status: response.status,
+              message,
+              retryAfterMs: parseRetryAfterMs(response.headers["retry-after"]),
+            })
+          );
         }
         if (
           REJECTED_STATUSES.has(response.status) &&
