@@ -98,6 +98,28 @@ describe("toolCallSchemaFuzzSolver", () => {
     });
   });
 
+  it("carries Retry-After on a 429 so the retry schedule waits for it", async () => {
+    const exit = await solve(
+      new Response("rate limited", {
+        status: 429,
+        headers: { "retry-after": "7" },
+      })
+    );
+    assert(isFailure(exit));
+    const error = squash(exit.cause);
+    assert(error instanceof ModelError);
+    expect(error.status).toBe(429);
+    expect(error.retryAfterMs).toBe(7000);
+  });
+
+  it("leaves retryAfterMs unset on a 429 without Retry-After", async () => {
+    const exit = await solve(new Response("rate limited", { status: 429 }));
+    assert(isFailure(exit));
+    const error = squash(exit.cause);
+    assert(error instanceof ModelError);
+    expect(error.retryAfterMs).toBeUndefined();
+  });
+
   it.each([400, 422])(
     "records a %d rejection for the scorer instead of failing the run",
     async (status) => {
