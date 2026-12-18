@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { promise, succeed } from "effect/Effect";
@@ -8,11 +11,16 @@ import { fromEffect, fromIterable } from "effect/Stream";
 import type { InjectedBenchmarkRunConfig } from "../benchmarks/benchmark-config";
 import { defineSingleTurnBenchmark } from "../benchmarks/define-single-turn-benchmark";
 import { gpqaScorer, gpqaSolver } from "../benchmarks/gpqa";
+import { getBenchmark } from "../benchmarks/registry";
 import type { Benchmark } from "../benchmarks/types";
 import { makeGcsCacheStore } from "../datasets/cache-store";
+import { MessageRole } from "../harness/core";
 import { Dataset } from "../harness/dataset";
+import type { SolverService } from "../harness/solver";
 import { layerFail } from "../internal/layer";
 import { assertFailure, assertSuccess } from "../internal/testing";
+import { asyncBufferFromBytes, readResultRows } from "../results/parquet";
+import { makeLocalResultStore } from "../results/result-store";
 import {
   datasetSizeById,
   runBenchmarkById,
@@ -37,6 +45,133 @@ const INJECTED_CONFIG = {
   reasoningEffort: "high",
   options: { subset: "all" },
 } as const;
+
+function answer(completion: string): SolverService {
+  return (state) => {
+    const message = {
+      role: MessageRole.Assistant,
+      content: completion,
+    } as const;
+    return succeed({
+      ...state,
+      messages: [...state.messages, message],
+      output: { completion, message },
+      completed: true,
+    });
+  };
+}
+
+describe("solver selection", () => {
+  const benchmark = defineSingleTurnBenchmark({
+    id: INJECTED_CONFIG.benchmarkId,
+    allowSolverOverride: true,
+    temperature: 0,
+    defaultEpochs: 1,
+    isConfig: (config): config is InjectedBenchmarkRunConfig =>
+      config.benchmarkId === INJECTED_CONFIG.benchmarkId,
+    makeDatasetLayer: () =>
+      layerSucceed(Dataset, {
+        stream: () =>
+          fromIterable([
+            { id: "one", input: "Question", target: { text: "A" } },
+          ]),
+        size: succeed(1),
+      }),
+    scorer: gpqaScorer,
+    makeSolver: () => answer("Answer: B"),
+  });
+  const input = {
+    benchmarkId: benchmark.id,
+    injectedBenchmark: benchmark,
+    benchmarkConfig: INJECTED_CONFIG,
+    apiKey: "unused",
+    epochs: 1,
+    maxConcurrency: 1,
+    sessionId: "fixture",
+  };
+  const solverOverride = { id: "agent-01", solve: answer("Answer: A") };
+
+  it("changes only the solver and identifies the variant in persisted results", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "solver-"));
+    try {
+      const resultStore = makeLocalResultStore({ dir });
+      const baseline = await runBenchmarkById({ ...input, resultStore });
+      const variant = await runBenchmarkById({
+        ...input,
+        solverOverride,
+        resultStore,
+      });
+      assertSuccess(baseline);
+      assertSuccess(variant);
+      expect(baseline.success.result.metrics.accuracy).toBe(0);
+      expect(baseline.success.solverId).toBeUndefined();
+      expect(variant.success.result.metrics.accuracy).toBe(1);
+      expect(variant.success.solverId).toBe(solverOverride.id);
+      expect(variant.success.resultsPath).not.toBe(
+        baseline.success.resultsPath
+      );
+      const rows = await readResultRows(
+        asyncBufferFromBytes(readFileSync(variant.success.resultsPath!))
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.sample_id).toBe("one");
+      expect(JSON.parse(rows[0]!.benchmark_config!)).toEqual({
+        ...INJECTED_CONFIG,
+        solverId: solverOverride.id,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects unsupported overrides instead of running the default solver", async () => {
+    const result = await runBenchmarkById({
+      ...input,
+      injectedBenchmark: INJECTED_BENCHMARK,
+      solverOverride,
+    });
+    assertFailure(result);
+    expect(result.failure).toContain("does not support solver overrides");
+  });
+
+  it("rejects a malformed override before loading the built-in dataset", async () => {
+    const result = await runBenchmarkById({
+      benchmarkId: "mmlu_pro",
+      benchmarkConfig: {
+        benchmarkId: "mmlu_pro",
+        model: "test/lead",
+        reasoningEffort: "medium",
+      },
+      apiKey: "unused",
+      epochs: 1,
+      maxConcurrency: 1,
+      sessionId: "invalid-override",
+      solverOverride: { ...solverOverride, id: "../invalid" },
+    });
+    assertFailure(result);
+    expect(result.failure).toContain("solver function");
+  });
+
+  it("requires a stable, filename-safe solver identity", async () => {
+    for (const id of ["", "  ", "../agent"]) {
+      const result = await runBenchmarkById({
+        ...input,
+        solverOverride: { ...solverOverride, id },
+      });
+      assertFailure(result);
+      expect(result.failure).toContain("stable solver id");
+    }
+  });
+
+  it("opts in text benchmarks but not multimodal or tool-driven tasks", () => {
+    expect(getBenchmark("gpqa_diamond")?.makeLayerWithSolver).toBeFunction();
+    expect(getBenchmark("mmlu_pro")?.makeLayerWithSolver).toBeFunction();
+    for (const id of ["search_hle", "mmmu_pro_vision"]) {
+      expect(getBenchmark(id)).toBeDefined();
+      expect(getBenchmark(id)?.makeLayerWithSolver).toBeUndefined();
+    }
+  });
+});
 
 describe("benchmark runner by id", () => {
   it("runs an injected benchmark instead of the Kepler registry", async () => {

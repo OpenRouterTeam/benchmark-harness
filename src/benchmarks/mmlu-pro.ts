@@ -153,6 +153,7 @@ function mmluProRunLevelScores(result: RunResult): readonly {
 
 const MMLU_PRO_SINGLE_TURN_BENCHMARK = defineSingleTurnBenchmark({
   id: "mmlu_pro",
+  allowSolverOverride: true,
   temperature: MMLU_PRO_TEMPERATURE,
   defaultEpochs: MMLU_PRO_META.defaultEpochs,
   isConfig: (config): config is MmluProBenchmarkConfig =>
