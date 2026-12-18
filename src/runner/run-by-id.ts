@@ -35,9 +35,11 @@ import {
 } from "../harness/progress";
 import type { RunResult, RunConfig } from "../harness/run";
 import { runBenchmark } from "../harness/run";
+import type { SolverService } from "../harness/solver";
 import { runHarnessPromise } from "../internal/effect-logger";
 import { definedValues } from "../internal/guards";
 import { fetchHttpClientLayer } from "../internal/http-client";
+import { layerFail } from "../internal/layer";
 import { wLog } from "../internal/log";
 import type { AsyncResult } from "../internal/result";
 import type { ResultStoreService } from "../results/result-store";
@@ -51,6 +53,10 @@ import { filterTraceHeaders } from "./trace-headers";
 
 export interface RunBenchmarkInput {
   readonly benchmarkId: string;
+  readonly solverOverride?: {
+    readonly id: string;
+    readonly solve: SolverService;
+  };
   readonly injectedBenchmark?: Benchmark<InjectedBenchmarkRunConfig>;
   readonly apiKey: string;
   readonly baseUrl?: string;
@@ -75,6 +81,7 @@ export interface RunBenchmarkInput {
 export interface RunBenchmarkOutput {
   readonly result: RunResult;
   readonly resultsPath: string | null;
+  readonly solverId?: string;
 }
 
 export function runBenchmarkById(
@@ -85,6 +92,7 @@ export function runBenchmarkById(
     return Promise.resolve(Result.fail(benchmarkResult.failure));
   }
   const { benchmark, benchmarkLayer } = benchmarkResult.success;
+  const identity = definedValues({ solverId: input.solverOverride?.id });
   const progressLayer = layerSucceed(
     ProgressReporter,
     input.progressReporter ?? NOOP_PROGRESS_REPORTER
@@ -140,6 +148,7 @@ export function runBenchmarkById(
       if (input.resultStore !== undefined) {
         return runHarnessPromise(
           input.resultStore.write({
+            ...identity,
             result,
             benchmark,
             benchmarkConfig: input.benchmarkConfig,
@@ -147,15 +156,17 @@ export function runBenchmarkById(
             sessionId: input.sessionId,
           })
         )
-          .then((resultsPath) => Result.succeed({ result, resultsPath }))
+          .then((resultsPath) =>
+            Result.succeed({ result, resultsPath, ...identity })
+          )
           .catch((storeErr) => {
             wLog("Failed to persist benchmark results", {
               error: String(storeErr),
             });
-            return Result.succeed({ result, resultsPath: null });
+            return Result.succeed({ result, resultsPath: null, ...identity });
           });
       }
-      return Result.succeed({ result, resultsPath: null });
+      return Result.succeed({ result, resultsPath: null, ...identity });
     })
     .catch((error) => Result.fail(String(error)));
 }
@@ -299,5 +310,23 @@ function makeBenchmarkLayer<Config extends BenchmarkRunConfig>(
       maxOutputTokensCeiling: input.maxOutputTokensCeiling,
     }),
   };
-  return benchmark.makeLayer(benchmarkInput);
+  const override = input.solverOverride;
+  if (override === undefined) {
+    return benchmark.makeLayer(benchmarkInput);
+  }
+  if (benchmark.makeLayerWithSolver === undefined) {
+    return layerFail(
+      new Error(`Benchmark ${benchmark.id} does not support solver overrides`)
+    );
+  }
+  if (
+    typeof override?.solve !== "function" ||
+    typeof override.id !== "string" ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(override.id)
+  ) {
+    return layerFail(
+      new Error("Expected a solver function and a stable solver id")
+    );
+  }
+  return benchmark.makeLayerWithSolver(benchmarkInput, override.solve);
 }
