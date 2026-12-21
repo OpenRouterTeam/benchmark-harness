@@ -19,6 +19,7 @@ export interface ResultStoreService {
     readonly benchmarkConfig: BenchmarkRunConfig;
     readonly epochs: number;
     readonly sessionId: string;
+    readonly solverId?: string;
   }) => Effect<string | null>;
 }
 
@@ -30,7 +31,14 @@ export function makeLocalResultStore(opts: {
   readonly dir: string;
 }): ResultStoreService {
   return {
-    write: ({ result, benchmark, benchmarkConfig, epochs, sessionId }) => {
+    write: ({
+      result,
+      benchmark,
+      benchmarkConfig,
+      epochs,
+      sessionId,
+      solverId,
+    }) => {
       const benchmarkId = benchmarkConfig.benchmarkId;
       const model = modelFromConfig(benchmarkConfig) ?? benchmarkId;
       const extraScores = benchmark.runLevelScores?.(result);
@@ -43,14 +51,19 @@ export function makeLocalResultStore(opts: {
             model,
             epochs,
             temperature: benchmark.temperature,
-            benchmarkConfig,
+            benchmarkConfig: {
+              ...benchmarkConfig,
+              ...definedValues({ solverId }),
+            },
           },
           extraScores,
           primaryScore,
         })
       );
       const safeModel = model.replaceAll("/", "_");
-      const filename = `${benchmarkId}-${safeModel}-${sessionId}.parquet`;
+      const variant =
+        solverId === undefined ? "" : `-${encodeURIComponent(solverId)}`;
+      const filename = `${benchmarkId}-${safeModel}${variant}-${sessionId}.parquet`;
       const filepath = join(opts.dir, filename);
       mkdirSync(opts.dir, { recursive: true });
       writeFileSync(filepath, parquetBuffer);

@@ -44,6 +44,7 @@ export interface SingleTurnBenchmarkDefinition<
   ) => Layer<Scorer, Error, HttpClient.HttpClient>;
   readonly runLevelScores?: Benchmark["runLevelScores"];
   readonly makeSolver: (model: ModelService, config: C) => SolverService;
+  readonly allowSolverOverride?: true;
   readonly makeSolverLayer?: (
     config: C,
     input: BenchmarkRunInput<BenchmarkRunConfig>
@@ -79,7 +80,8 @@ export function defineSingleTurnBenchmark<
   }
 
   function makeLayer(
-    input: BenchmarkRunInput<BenchmarkRunConfig>
+    input: BenchmarkRunInput<BenchmarkRunConfig>,
+    override?: SolverService
   ): Layer<Dataset | Solver | Scorer, Error, HttpClient.HttpClient> {
     const { benchmarkConfig } = input;
     if (!definition.isConfig(benchmarkConfig)) {
@@ -91,6 +93,16 @@ export function defineSingleTurnBenchmark<
       benchmarkConfig,
       input.datasetRetry
     );
+    const scorerLayer =
+      definition.makeScorerLayer?.(benchmarkConfig, input) ??
+      layerSucceed(Scorer, Scorer.of(definition.scorer));
+    if (override !== undefined) {
+      return layerMergeAll(
+        datasetLayer,
+        layerSucceed(Solver, override),
+        scorerLayer
+      );
+    }
     const customSolverLayer = definition.makeSolverLayer?.(
       benchmarkConfig,
       input
@@ -116,9 +128,6 @@ export function defineSingleTurnBenchmark<
           return Solver.of(definition.makeSolver(model, benchmarkConfig));
         })
       ).pipe(layerProvide(modelLayer));
-    const scorerLayer =
-      definition.makeScorerLayer?.(benchmarkConfig, input) ??
-      layerSucceed(Scorer, Scorer.of(definition.scorer));
     return layerMergeAll(datasetLayer, solverLayer, scorerLayer);
   }
   return {
@@ -127,7 +136,8 @@ export function defineSingleTurnBenchmark<
     makeDatasetLayerForConfig,
     temperature: definition.temperature,
     defaultEpochs: definition.defaultEpochs,
-    makeLayer,
+    makeLayer: (input) => makeLayer(input),
+    ...(definition.allowSolverOverride && { makeLayerWithSolver: makeLayer }),
     ...definedValues({ runLevelScores: definition.runLevelScores }),
   };
 }

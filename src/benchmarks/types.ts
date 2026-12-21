@@ -5,7 +5,7 @@ import type { Dataset } from "../harness/dataset";
 import type { Model } from "../harness/model";
 import type { RunResult } from "../harness/run";
 import type { Scorer } from "../harness/scorer";
-import type { Solver } from "../harness/solver";
+import type { Solver, SolverService } from "../harness/solver";
 import type { ResponsesModel } from "../providers/responses-model";
 import type { RetryConfig } from "../runtime/retry";
 import type {
@@ -49,6 +49,10 @@ export interface Benchmark<
   readonly makeLayer: (
     input: BenchmarkRunInput<Config>
   ) => Layer<Dataset | Solver | Scorer, Error, HttpClient.HttpClient>;
+  readonly makeLayerWithSolver?: (
+    input: BenchmarkRunInput<Config>,
+    solver: SolverService
+  ) => Layer<Dataset | Solver | Scorer, Error, HttpClient.HttpClient>;
   readonly temperature: number;
   readonly defaultEpochs: number;
   readonly degradeSolverErrors?: boolean;
@@ -70,7 +74,10 @@ export interface Benchmark<
   ) => BenchmarkPrimaryScore | undefined;
 }
 
-export type BenchmarkMetadata = Omit<Benchmark, "makeLayer">;
+export type BenchmarkMetadata = Omit<
+  Benchmark,
+  "makeLayer" | "makeLayerWithSolver"
+>;
 
 export interface BenchmarkCliContext {
   readonly argv: readonly string[];
