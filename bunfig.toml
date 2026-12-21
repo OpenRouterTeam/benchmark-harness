@@ -1,0 +1,8 @@
+[install]
+# 30-day quarantine: newly published npm versions must be at least 30 days old
+# before they install. Downstream consumers apply the same window, so a bump
+# here that is too new would fail their install.
+minimumReleaseAge = 2592000
+
+# The OpenRouter SDK is first-party and may land the same day it publishes.
+minimumReleaseAgeExcludes = ["@openrouter/sdk"]
