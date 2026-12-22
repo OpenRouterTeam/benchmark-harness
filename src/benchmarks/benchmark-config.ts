@@ -236,6 +236,51 @@ export type ToolCallFormatsBenchmarkConfig = z.infer<
   typeof ToolCallFormatsBenchmarkConfigSchema
 >;
 
+export const ContextNeedleOptionsSchema = z.object({
+  contextLength: z
+    .number()
+    .int()
+    .positive()
+    .describe(
+      "Claimed context window of the endpoint under test; the ladder tops out at fillFraction of it."
+    ),
+  tokensPerRecord: z
+    .number()
+    .positive()
+    .optional()
+    .describe(
+      "Measured prompt tokens per haystack record for this model's tokenizer, used to size each rung."
+    ),
+  seed: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe("Seed for the haystack records and needle codes."),
+  minTokens: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe("Size of the first rung; each next rung doubles it."),
+  fillFraction: z
+    .number()
+    .gt(0)
+    .lte(1)
+    .optional()
+    .describe("Top rung as a fraction of contextLength."),
+});
+
+export const ContextNeedleBenchmarkConfigSchema = z.object({
+  benchmarkId: z.literal("context_needle"),
+  ...FixedTemperatureBenchmarkBaseSchema.shape,
+  ...ContextNeedleOptionsSchema.shape,
+});
+
+export type ContextNeedleBenchmarkConfig = z.infer<
+  typeof ContextNeedleBenchmarkConfigSchema
+>;
+
 export const ToolCallSchemaFuzzOptionsSchema = z.object({
   generator: z
     .enum(ToolCallSchemaFuzzGenerator)
@@ -383,6 +428,7 @@ export const KeplerBenchmarkRunConfigSchema = z.discriminatedUnion(
     IfStructBenchmarkConfigSchema,
     ToolCallFormatsBenchmarkConfigSchema,
     ToolCallSchemaFuzzBenchmarkConfigSchema,
+    ContextNeedleBenchmarkConfigSchema,
     BrowseCompBenchmarkConfigSchema,
     HleBenchmarkConfigSchema,
     DsqaBenchmarkConfigSchema,
@@ -415,6 +461,7 @@ export const BENCHMARK_OPTIONS_SCHEMAS = {
   ifstruct: IfStructOptionsSchema,
   toolcall_formats: ToolCallFormatsOptionsSchema,
   toolcall_schema_fuzz: ToolCallSchemaFuzzOptionsSchema,
+  context_needle: ContextNeedleOptionsSchema,
   search_browsecomp: SearchBenchmarkOptionsSchema,
   search_hle: SearchBenchmarkOptionsSchema,
   search_dsqa: SearchBenchmarkOptionsSchema,
