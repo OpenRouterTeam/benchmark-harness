@@ -5,17 +5,21 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { promise, succeed } from "effect/Effect";
-import { succeed as layerSucceed } from "effect/Layer";
+import {
+  mergeAll as layerMergeAll,
+  succeed as layerSucceed,
+} from "effect/Layer";
 import { fromEffect, fromIterable } from "effect/Stream";
 
 import type { InjectedBenchmarkRunConfig } from "../benchmarks/benchmark-config";
 import { defineSingleTurnBenchmark } from "../benchmarks/define-single-turn-benchmark";
 import { gpqaScorer, gpqaSolver } from "../benchmarks/gpqa";
-import { getBenchmark } from "../benchmarks/registry";
 import type { Benchmark } from "../benchmarks/types";
 import { makeGcsCacheStore } from "../datasets/cache-store";
 import { MessageRole } from "../harness/core";
 import { Dataset } from "../harness/dataset";
+import { Scorer } from "../harness/scorer";
+import { Solver } from "../harness/solver";
 import type { SolverService } from "../harness/solver";
 import { layerFail } from "../internal/layer";
 import { assertFailure, assertSuccess } from "../internal/testing";
@@ -64,7 +68,6 @@ function answer(completion: string): SolverService {
 describe("solver selection", () => {
   const benchmark = defineSingleTurnBenchmark({
     id: INJECTED_CONFIG.benchmarkId,
-    allowSolverOverride: true,
     temperature: 0,
     defaultEpochs: 1,
     isConfig: (config): config is InjectedBenchmarkRunConfig =>
@@ -124,14 +127,23 @@ describe("solver selection", () => {
     }
   });
 
-  it("rejects unsupported overrides instead of running the default solver", async () => {
+  it("replaces the solver of a benchmark not built from a single-turn definition", async () => {
+    const custom: Benchmark<InjectedBenchmarkRunConfig> = {
+      ...benchmark,
+      makeLayer: (runInput) =>
+        layerMergeAll(
+          benchmark.makeDatasetLayer(runInput.datasetRetry),
+          layerSucceed(Solver, answer("Answer: B")),
+          layerSucceed(Scorer, Scorer.of(gpqaScorer))
+        ),
+    };
     const result = await runBenchmarkById({
       ...input,
-      injectedBenchmark: INJECTED_BENCHMARK,
+      injectedBenchmark: custom,
       solverOverride,
     });
-    assertFailure(result);
-    expect(result.failure).toContain("does not support solver overrides");
+    assertSuccess(result);
+    expect(result.success.result.metrics.accuracy).toBe(1);
   });
 
   it("rejects a malformed override before loading the built-in dataset", async () => {
@@ -160,15 +172,6 @@ describe("solver selection", () => {
       });
       assertFailure(result);
       expect(result.failure).toContain("stable solver id");
-    }
-  });
-
-  it("opts in text benchmarks but not multimodal or tool-driven tasks", () => {
-    expect(getBenchmark("gpqa_diamond")?.makeLayerWithSolver).toBeFunction();
-    expect(getBenchmark("mmlu_pro")?.makeLayerWithSolver).toBeFunction();
-    for (const id of ["search_hle", "mmmu_pro_vision"]) {
-      expect(getBenchmark(id)).toBeDefined();
-      expect(getBenchmark(id)?.makeLayerWithSolver).toBeUndefined();
     }
   });
 });
