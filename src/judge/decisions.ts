@@ -5,11 +5,13 @@ import * as Result from "effect/Result";
 
 import { definedValues } from "../internal/guards";
 import { parseSchema, z } from "../internal/zod";
+import type { ApiKey } from "../providers/api-key";
+import { apiKeyToken } from "../providers/api-key";
 
 export const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 export interface DecisionsTarget {
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly baseUrl?: string;
 }
 
@@ -78,17 +80,27 @@ function postDecisions(
   target: DecisionsTarget,
   body: Readonly<Record<string, unknown>>
 ): Effect<unknown, DecisionsError> {
-  const request = HttpClientRequest.post(decisionsUrl(target.baseUrl)).pipe(
-    HttpClientRequest.setHeaders({
-      Authorization: `Bearer ${target.apiKey}`,
-      "Content-Type": "application/json",
-    }),
-    HttpClientRequest.bodyJsonUnsafe(body)
-  );
-  return client.execute(request).pipe(
-    mapError(
-      (error) =>
-        new DecisionsError(`decisions request failed: ${error.message}`)
+  const request = (token: string) =>
+    HttpClientRequest.post(decisionsUrl(target.baseUrl)).pipe(
+      HttpClientRequest.setHeaders({
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      }),
+      HttpClientRequest.bodyJsonUnsafe(body)
+    );
+  return apiKeyToken(
+    target.apiKey,
+    (message) => new DecisionsError(message)
+  ).pipe(
+    flatMap((token) =>
+      client
+        .execute(request(token))
+        .pipe(
+          mapError(
+            (error) =>
+              new DecisionsError(`decisions request failed: ${error.message}`)
+          )
+        )
     ),
     flatMap((response) =>
       gen(function* () {

@@ -27,6 +27,7 @@ import { camelCase, snakeCase } from "../internal/casing";
 import { definedValues, isRecord, isUnknownArray } from "../internal/guards";
 import type { RetryConfig } from "../runtime/retry";
 import { rateLimitRetrySchedule, retrySalted } from "../runtime/retry";
+import type { ApiKey } from "./api-key";
 import type { ModelErrorIdentifiers } from "./request-identifiers";
 import { appendModelErrorIdentifiers } from "./request-identifiers";
 import type {
@@ -88,7 +89,7 @@ export interface ResponsesTurn {
 export interface ResponsesModelConfig {
   readonly model: string;
   readonly models?: readonly string[];
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly baseUrl?: string;
   readonly sessionId?: string;
   readonly retry?: RetryConfig;

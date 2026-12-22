@@ -47,6 +47,7 @@ import { fetchHttpClientLayer } from "../internal/http-client";
 import { layerFail } from "../internal/layer";
 import { wLog } from "../internal/log";
 import type { AsyncResult } from "../internal/result";
+import type { ApiKey } from "../providers/api-key";
 import type { ResultStoreService } from "../results/result-store";
 import {
   GenerationResolver,
@@ -64,7 +65,7 @@ export interface RunBenchmarkInput {
     readonly solve: SolverService;
   };
   readonly injectedBenchmark?: Benchmark<InjectedBenchmarkRunConfig>;
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly baseUrl?: string;
   readonly benchmarkConfig: BenchmarkRunConfig;
   readonly epochs: number;

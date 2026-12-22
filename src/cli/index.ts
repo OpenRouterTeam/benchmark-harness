@@ -30,6 +30,13 @@ import { runHarnessPromise } from "../internal/effect-logger";
 import { optionalEnv } from "../internal/env-config";
 import { definedValues, isMember } from "../internal/guards";
 import { parseOrThrow } from "../internal/zod";
+import type { ApiKey } from "../providers/api-key";
+import {
+  commandIdentityToken,
+  createWorkloadIdentityApiKey,
+  DEFAULT_OIDC_AUDIENCE,
+  gcpMetadataIdentityToken,
+} from "../providers/workload-identity";
 import { makeLocalResultStore } from "../results/result-store";
 import { datasetSizeById, runBenchmarkById } from "../runner/run-by-id";
 
@@ -148,16 +155,37 @@ export function resolveSessionId(): string {
   return fromEnv ?? runSync(sync(() => crypto.randomUUID()));
 }
 
-function resolveApiKey(): string {
-  const primaryOpt = runSync(optionalEnv("OPENROUTER_API_KEY"));
-  const fallbackOpt = runSync(optionalEnv("BENCHMARKING_OPENROUTER_API_KEY"));
-  const keyValue = getOrNull(primaryOpt) ?? getOrNull(fallbackOpt);
-  if (keyValue === null) {
+function resolveApiKey(): ApiKey {
+  const read = (name: string): string | null => {
+    const value = getOrNull(runSync(optionalEnv(name)));
+    return value === null || value.length === 0 ? null : value;
+  };
+  const keyValue =
+    read("OPENROUTER_API_KEY") ?? read("BENCHMARKING_OPENROUTER_API_KEY");
+  const federationPolicyId = read("OPENROUTER_FEDERATION_POLICY_ID");
+  if (federationPolicyId === null) {
+    if (keyValue === null) {
+      throw new Error(
+        "Set OPENROUTER_API_KEY (or BENCHMARKING_OPENROUTER_API_KEY), or OPENROUTER_FEDERATION_POLICY_ID for workload identity, in the environment."
+      );
+    }
+    return keyValue;
+  }
+  if (keyValue !== null) {
     throw new Error(
-      "Set OPENROUTER_API_KEY (or BENCHMARKING_OPENROUTER_API_KEY) in the environment."
+      "Set either an OpenRouter API key or OPENROUTER_FEDERATION_POLICY_ID, not both."
     );
   }
-  return keyValue;
+  const tokenCommand = read("OPENROUTER_OIDC_TOKEN_COMMAND");
+  return createWorkloadIdentityApiKey({
+    federationPolicyId,
+    subjectToken:
+      tokenCommand === null
+        ? gcpMetadataIdentityToken(
+            read("OPENROUTER_OIDC_AUDIENCE") ?? DEFAULT_OIDC_AUDIENCE
+          )
+        : commandIdentityToken(tokenCommand),
+  });
 }
 
 function main(): Promise<void> {

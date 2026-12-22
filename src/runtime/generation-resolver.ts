@@ -28,6 +28,8 @@ import { unknownErrorToString } from "../internal/errors";
 import { definedValues, isDefinedAndNotNull } from "../internal/guards";
 import { wLog } from "../internal/log";
 import { parseSchema, z } from "../internal/zod";
+import type { ApiKey } from "../providers/api-key";
+import { resolveApiKey } from "../providers/api-key";
 import { filterTraceHeaders } from "../runner/trace-headers";
 import type { GenerationIdEntry } from "./generation-ids";
 import { getCollectedGenerationIdEntries } from "./generation-ids";
@@ -81,7 +83,7 @@ function isRetryableLookupStatus(status: number): boolean {
 }
 
 export interface GenerationResolverConfig {
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly baseUrl?: string;
   readonly pollIntervalMs?: number;
   readonly maxAttempts?: number;
@@ -149,7 +151,7 @@ export function makeOpenRouterGenerationResolver(
           {
             headers: {
               ...traceHeaders,
-              Authorization: `Bearer ${config.apiKey}`,
+              Authorization: `Bearer ${await resolveApiKey(config.apiKey)}`,
             },
             redirect: "error",
             signal,

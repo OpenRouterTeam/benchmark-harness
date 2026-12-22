@@ -2,6 +2,7 @@ import type { ReasoningEffort } from "../../harness/constants";
 import type { ValueOf } from "../../internal/guards";
 import { isDefinedAndNotNull } from "../../internal/guards";
 import { z } from "../../internal/zod";
+import type { ApiKey } from "../../providers/api-key";
 import type { FixedTemperatureInferenceOverride } from "../benchmark-config";
 
 export const RewardType = {
@@ -192,7 +193,7 @@ export interface SolverOpts {
 }
 
 export interface UserModelConfig {
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly model: string;
   readonly baseUrl?: string;
   readonly sessionId?: string;

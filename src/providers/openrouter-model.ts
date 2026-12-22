@@ -6,6 +6,7 @@ import type { BenchmarkRouting } from "../client-routing";
 import { Model } from "../harness/model";
 import { definedValues } from "../internal/guards";
 import type { RetryConfig } from "../runtime/retry";
+import type { ApiKey } from "./api-key";
 import {
   messagesToResponses,
   responsesTurnToModelOutput,
@@ -23,7 +24,7 @@ export interface OpenRouterModelConfig {
   readonly routing?: BenchmarkRouting;
   readonly model: string;
   readonly models?: readonly string[];
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly baseUrl?: string;
   readonly sessionId?: string;
   readonly retry?: RetryConfig;

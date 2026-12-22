@@ -28,6 +28,8 @@ import type { SolverService } from "../../harness/solver";
 import type { ProviderSort } from "../../internal/enums";
 import { definedValues } from "../../internal/guards";
 import { parseSchema, z } from "../../internal/zod";
+import type { ApiKey } from "../../providers/api-key";
+import { apiKeyToken } from "../../providers/api-key";
 import {
   BENCH_HARNESS_APP_REFERRER,
   BENCH_HARNESS_APP_TITLE,
@@ -79,7 +81,7 @@ type CompletionResult =
 
 export interface ToolCallSchemaFuzzSolverOptions {
   readonly model: string;
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly reasoningEffort: ReasoningEffort;
   readonly baseUrl?: string;
   readonly sessionId?: string;
@@ -217,28 +219,36 @@ function requestCompletion(
 ): Effect<CompletionResult, ModelError | SolverError> {
   observation?.onResponseStatus(null, null);
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
-  const request = HttpClientRequest.post(`${baseUrl}/chat/completions`).pipe(
-    HttpClientRequest.setHeaders({
-      ...options.traceHeaders,
-      Authorization: `Bearer ${options.apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": BENCH_HARNESS_APP_REFERRER,
-      "X-OpenRouter-Title": BENCH_HARNESS_APP_TITLE,
-      ...definedValues({
-        "x-session-id": options.sessionId,
-        "X-OR-Endpoint-Id": options.endpointId,
-        "Cloudflare-Workers-Version-Overrides": options.cloudflareVersion,
-        "X-OpenRouter-Experiment-Ids": options.experimentIds?.join(","),
+  const request = (token: string) =>
+    HttpClientRequest.post(`${baseUrl}/chat/completions`).pipe(
+      HttpClientRequest.setHeaders({
+        ...options.traceHeaders,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": BENCH_HARNESS_APP_REFERRER,
+        "X-OpenRouter-Title": BENCH_HARNESS_APP_TITLE,
+        ...definedValues({
+          "x-session-id": options.sessionId,
+          "X-OR-Endpoint-Id": options.endpointId,
+          "Cloudflare-Workers-Version-Overrides": options.cloudflareVersion,
+          "X-OpenRouter-Experiment-Ids": options.experimentIds?.join(","),
+        }),
       }),
-    }),
-    HttpClientRequest.bodyJsonUnsafe(requestBody)
-  );
-  const completion = client.execute(request).pipe(
-    mapError(
-      (error) =>
-        new SolverError({
-          message: `OpenRouter request failed: ${error.message}`,
-        })
+      HttpClientRequest.bodyJsonUnsafe(requestBody)
+    );
+  const completion = apiKeyToken(
+    options.apiKey,
+    (message) => new SolverError({ message })
+  ).pipe(
+    flatMap((token) =>
+      client.execute(request(token)).pipe(
+        mapError(
+          (error) =>
+            new SolverError({
+              message: `OpenRouter request failed: ${error.message}`,
+            })
+        )
+      )
     ),
     flatMap((response) =>
       gen(function* () {

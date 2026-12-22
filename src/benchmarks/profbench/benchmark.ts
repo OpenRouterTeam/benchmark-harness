@@ -20,6 +20,7 @@ import { definedValues } from "../../internal/guards";
 import { parseSchema, z } from "../../internal/zod";
 import { judgeCall } from "../../judge/judge";
 import type { JudgeConfig } from "../../judge/judge";
+import type { ApiKey } from "../../providers/api-key";
 import type { ResponsesService } from "../../providers/responses-client";
 import {
   Responses,
@@ -241,7 +242,7 @@ function profbenchPrimaryScore(
 function makeProfbenchScorerLayer(
   config: ProfbenchBenchmarkConfig,
   input: {
-    readonly apiKey: string;
+    readonly apiKey: ApiKey;
     readonly baseUrl?: string;
     readonly sessionId?: string;
     readonly traceHeaders?: Readonly<Record<string, string>>;
