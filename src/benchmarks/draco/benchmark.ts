@@ -1,7 +1,7 @@
 import { gen } from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import type { Layer } from "effect/Layer";
-import { effect, provide, mergeAll, succeed } from "effect/Layer";
+import { effect, provide, mergeAll } from "effect/Layer";
 import * as Result from "effect/Result";
 
 import type { Dataset } from "../../harness/dataset";
@@ -26,8 +26,7 @@ import {
 } from "./artifact-store";
 import { DRACO_CLI_PLUGIN } from "./cli";
 import { makeDracoDatasetLayer } from "./dataset";
-import { dracoScorer } from "./scorer-draco";
-import { dracoSolver } from "./solver";
+import { dracoJudgedScorer, dracoSolver } from "./solver";
 
 export const DRACO_BENCHMARK_ID = DRACO_META.id;
 
@@ -59,12 +58,17 @@ function makeDracoLayer(
       return Solver.of(dracoSolver(responses, artifactStore, { config }));
     })
   );
-  const scorerLayer = succeed(Scorer, Scorer.of(dracoScorer(config)));
+  const scorerLayer = effect(Scorer)(
+    gen(function* () {
+      const responses = yield* Responses;
+      const artifactStore = yield* ArtifactStoreService;
+      return Scorer.of(dracoJudgedScorer(responses, artifactStore, { config }));
+    })
+  );
   const infraLayer = mergeAll(responsesLayer, artifactLayer);
   return mergeAll(
     datasetLayer,
-    solverLayer.pipe(provide(infraLayer)),
-    scorerLayer
+    mergeAll(solverLayer, scorerLayer).pipe(provide(infraLayer))
   );
 }
 

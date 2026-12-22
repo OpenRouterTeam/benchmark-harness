@@ -4,18 +4,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { promise, succeed } from "effect/Effect";
-import { succeed as layerSucceed } from "effect/Layer";
+import { fail, promise, succeed } from "effect/Effect";
+import {
+  mergeAll as layerMergeAll,
+  succeed as layerSucceed,
+} from "effect/Layer";
 import { fromEffect, fromIterable } from "effect/Stream";
 
 import type { InjectedBenchmarkRunConfig } from "../benchmarks/benchmark-config";
 import { defineSingleTurnBenchmark } from "../benchmarks/define-single-turn-benchmark";
 import { gpqaScorer, gpqaSolver } from "../benchmarks/gpqa";
-import { getBenchmark } from "../benchmarks/registry";
 import type { Benchmark } from "../benchmarks/types";
 import { makeGcsCacheStore } from "../datasets/cache-store";
-import { MessageRole } from "../harness/core";
+import { MessageRole, ModelError, ScoreValue } from "../harness/core";
 import { Dataset } from "../harness/dataset";
+import { Scorer } from "../harness/scorer";
+import type { ScorerService } from "../harness/scorer";
+import { Solver } from "../harness/solver";
 import type { SolverService } from "../harness/solver";
 import { layerFail } from "../internal/layer";
 import { assertFailure, assertSuccess } from "../internal/testing";
@@ -64,7 +69,6 @@ function answer(completion: string): SolverService {
 describe("solver selection", () => {
   const benchmark = defineSingleTurnBenchmark({
     id: INJECTED_CONFIG.benchmarkId,
-    allowSolverOverride: true,
     temperature: 0,
     defaultEpochs: 1,
     isConfig: (config): config is InjectedBenchmarkRunConfig =>
@@ -124,14 +128,66 @@ describe("solver selection", () => {
     }
   });
 
-  it("rejects unsupported overrides instead of running the default solver", async () => {
+  it("replaces the solver of a benchmark not built from a single-turn definition", async () => {
+    const custom: Benchmark<InjectedBenchmarkRunConfig> = {
+      ...benchmark,
+      makeLayer: (runInput) =>
+        layerMergeAll(
+          benchmark.makeDatasetLayer(runInput.datasetRetry),
+          layerSucceed(Solver, answer("Answer: B")),
+          layerSucceed(Scorer, Scorer.of(gpqaScorer))
+        ),
+    };
     const result = await runBenchmarkById({
       ...input,
-      injectedBenchmark: INJECTED_BENCHMARK,
+      injectedBenchmark: custom,
       solverOverride,
     });
-    assertFailure(result);
-    expect(result.failure).toContain("does not support solver overrides");
+    assertSuccess(result);
+    expect(result.success.result.metrics.accuracy).toBe(1);
+  });
+
+  it("counts scorer usage and scores a scorer model error as incorrect", async () => {
+    const judged = (
+      score: ScorerService
+    ): Benchmark<InjectedBenchmarkRunConfig> => ({
+      ...benchmark,
+      makeLayer: (runInput) =>
+        layerMergeAll(
+          benchmark.makeDatasetLayer(runInput.datasetRetry),
+          layerSucceed(Solver, answer("Answer: A")),
+          layerSucceed(Scorer, score)
+        ),
+    });
+    const counted = await runBenchmarkById({
+      ...input,
+      injectedBenchmark: judged(() =>
+        succeed({
+          value: ScoreValue.Correct,
+          answer: "A",
+          explanation: "",
+          usage: { totalCost: 0.5 },
+          metadata: { verdict: "yes" },
+        })
+      ),
+    });
+    assertSuccess(counted);
+    expect(counted.success.result.usage.totalCost).toBe(0);
+    expect(counted.success.result.scorerUsage?.totalCost).toBe(0.5);
+    expect(counted.success.result.sampleScores[0]?.metadata).toMatchObject({
+      verdict: "yes",
+    });
+    const failed = await runBenchmarkById({
+      ...input,
+      injectedBenchmark: judged(() =>
+        fail(new ModelError({ message: "judge rejected", status: 400 }))
+      ),
+    });
+    assertSuccess(failed);
+    expect(failed.success.result.metrics.accuracy).toBe(0);
+    expect(failed.success.result.sampleScores[0]?.score.explanation).toContain(
+      "judge rejected"
+    );
   });
 
   it("rejects a malformed override before loading the built-in dataset", async () => {
@@ -160,15 +216,6 @@ describe("solver selection", () => {
       });
       assertFailure(result);
       expect(result.failure).toContain("stable solver id");
-    }
-  });
-
-  it("opts in text benchmarks but not multimodal or tool-driven tasks", () => {
-    expect(getBenchmark("gpqa_diamond")?.makeLayerWithSolver).toBeFunction();
-    expect(getBenchmark("mmlu_pro")?.makeLayerWithSolver).toBeFunction();
-    for (const id of ["search_hle", "mmmu_pro_vision"]) {
-      expect(getBenchmark(id)).toBeDefined();
-      expect(getBenchmark(id)?.makeLayerWithSolver).toBeUndefined();
     }
   });
 });

@@ -3,12 +3,12 @@ import { gen, map, succeed } from "effect/Effect";
 import * as Result from "effect/Result";
 
 import type { ModelError, ModelUsage } from "../../../harness/core";
+import { mergeModelUsages } from "../../../harness/usage";
 import type { ValueOf } from "../../../internal/guards";
 import { z } from "../../../internal/zod";
 import type { JudgeConfig, JudgeResult } from "../../../judge/judge";
 import { judgeCall } from "../../../judge/judge";
 import type { ResponsesService } from "../../../providers/responses-client";
-import { mergeModelUsages } from "../core/usage";
 import type { AlignmentVerdict, CellJudgeVerdict } from "./judges";
 import { alignmentJudgeSpec, cellJudgeSpec } from "./judges";
 import type { WideSearchEvaluation } from "./table";

@@ -210,6 +210,8 @@ export interface Score {
   readonly answer: string | null;
   readonly explanation: string;
   readonly trajectory?: ScorerTrajectory;
+  readonly usage?: ModelUsage;
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 export function scoreToNumber(value: ScoreValue): number {

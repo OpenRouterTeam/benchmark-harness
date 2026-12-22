@@ -1,22 +1,28 @@
 import type { Effect } from "effect/Effect";
-import { flatMap as effectFlatMap, gen, succeed } from "effect/Effect";
+import { gen, succeed } from "effect/Effect";
 import * as Result from "effect/Result";
 
 import type { Score, Target, TaskState } from "../../../harness/core";
 import { ScoreValue } from "../../../harness/core";
 import type { RunResult } from "../../../harness/run";
+import type { ScorerService } from "../../../harness/scorer";
 import type { SolverService } from "../../../harness/solver";
 import { definedValues } from "../../../internal/guards";
 import { parseSchema, z } from "../../../internal/zod";
 import type { JudgeConfig } from "../../../judge/judge";
 import type { ResponsesService } from "../../../providers/responses-client";
+import { withAuxiliaryUsage } from "../../../runtime/generation-ids";
 import { WIDESEARCH_META } from "../../benchmark-meta";
 import type { Benchmark, BenchmarkPrimaryScore } from "../../types";
 import { makeSearchBenchmarkLayer } from "../core/benchmark";
 import { WIDESEARCH_INSTRUCTIONS } from "../core/prompts";
 import type { SearchSolverOptions } from "../core/solver";
 import { searchSolver } from "../core/solver";
-import { mergeModelUsages } from "../core/usage";
+import type { GradingStage } from "../grading/answer-equivalence-benchmark";
+import {
+  gradedScorer,
+  judgeConfigFromOptions,
+} from "../grading/answer-equivalence-benchmark";
 import { makeWideSearchDatasetLayer } from "./dataset";
 import {
   gradeWideSearch,
@@ -40,7 +46,7 @@ const WideSearchTrajectoryGradeSchema = z.object({
 function gradingStage(
   responses: ResponsesService,
   judgeConfig: JudgeConfig
-): SolverService {
+): GradingStage {
   return (state) =>
     gen(function* () {
       const answer = state.output?.completion ?? "";
@@ -54,34 +60,18 @@ function gradingStage(
               },
               usage: undefined,
             }
-          : yield* gradeWideSearch({
-              responses,
-              judgeConfig,
-              expectedText: state.sample.target.text,
-              predictedAnswer: answer,
-            });
-      const usage = mergeModelUsages([state.output?.usage, result.usage]);
-      return {
-        ...state,
-        ...definedValues({
-          output:
-            state.output !== undefined
-              ? {
-                  ...state.output,
-                  ...definedValues({
-                    usage,
-                  }),
-                }
-              : undefined,
-        }),
-        sample: {
-          ...state.sample,
-          metadata: {
-            ...state.sample.metadata,
-            [GRADE_METADATA_KEY]: result.grade,
-          },
-        },
-      };
+          : yield* withAuxiliaryUsage(
+              gradeWideSearch({
+                responses,
+                judgeConfig,
+                expectedText: state.sample.target.text,
+                predictedAnswer: answer,
+              })
+            );
+      return definedValues({
+        metadata: { [GRADE_METADATA_KEY]: result.grade },
+        usage: result.usage,
+      });
     });
 }
 
@@ -89,15 +79,20 @@ export function makeWideSearchSolver(
   responses: ResponsesService,
   options: SearchSolverOptions
 ): SolverService {
-  const solve = searchSolver(responses, options);
-  const grade = gradingStage(responses, {
-    ...WIDESEARCH_JUDGE_CONFIG,
-    ...definedValues({
-      versionOverride: options.versionOverride,
-      retry: options.retry,
-    }),
-  });
-  return (state) => solve(state).pipe(effectFlatMap(grade));
+  return searchSolver(responses, options);
+}
+
+export function makeWideSearchScorer(
+  responses: ResponsesService,
+  options: SearchSolverOptions
+): ScorerService {
+  return gradedScorer(
+    gradingStage(
+      responses,
+      judgeConfigFromOptions(WIDESEARCH_JUDGE_CONFIG, options)
+    ),
+    wideSearchScorer
+  );
 }
 
 export function wideSearchScorer(
@@ -202,7 +197,7 @@ export const WIDESEARCH_BENCHMARK: Benchmark = {
       temperature: WIDESEARCH_TEMPERATURE,
       makeDatasetLayer: makeWideSearchDatasetLayer,
       makeSolver: makeWideSearchSolver,
-      scorer: wideSearchScorer,
+      makeScorer: makeWideSearchScorer,
     }),
   runLevelScores: wideSearchRunLevelScores,
   primaryScore: wideSearchPrimaryScore,

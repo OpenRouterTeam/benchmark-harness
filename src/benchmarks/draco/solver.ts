@@ -24,6 +24,7 @@ import type {
   TaskState,
 } from "../../harness/core";
 import { MessageRole, SolverError } from "../../harness/core";
+import type { ScorerService } from "../../harness/scorer";
 import type { SolverService } from "../../harness/solver";
 import { definedValues, isDefinedAndNotNull } from "../../internal/guards";
 import { parseSchema, z } from "../../internal/zod";
@@ -70,10 +71,59 @@ import {
   JudgeRunStatus,
   VerdictValue,
 } from "./schemas";
+import { dracoScorer } from "./scorer-draco";
 import { judgeKey, productionFusionGenKey, soloGenKey } from "./stage-key";
 
 export interface DracoSolverOpts {
   readonly config: DracoPanelConfig;
+}
+
+const GENERATION_KEY_METADATA_KEY = "generationKey";
+const SOLVER_OVERRIDE_GENERATION_KEY = "solver-override";
+
+export function dracoJudgedScorer(
+  responses: ResponsesService,
+  artifactStore: ArtifactStore,
+  opts: DracoSolverOpts
+): ScorerService {
+  const { config } = opts;
+  const score = dracoScorer(config);
+  return (state, target) =>
+    gen(function* () {
+      const metadata = state.sample.metadata;
+      const criteriaResult = readCriteria(metadata?.["criteria"]);
+      if (Result.isFailure(criteriaResult)) {
+        return yield* fail(
+          new SolverError({ message: criteriaResult.failure })
+        );
+      }
+      const generationKey = metadata?.[GENERATION_KEY_METADATA_KEY];
+      const responseText = state.output?.completion ?? "";
+      const verdicts =
+        responseText === ""
+          ? []
+          : yield* runJudge({
+              config,
+              generationKey:
+                typeof generationKey === "string"
+                  ? generationKey
+                  : SOLVER_OVERRIDE_GENERATION_KEY,
+              problem: state.sample.input,
+              responseText,
+              criteria: criteriaResult.success,
+            });
+      const result = yield* score(
+        {
+          ...state,
+          sample: { ...state.sample, metadata: { ...metadata, verdicts } },
+        },
+        target
+      );
+      return { ...result, metadata: { verdicts } };
+    }).pipe(
+      provideService(Responses, responses),
+      provideService(ArtifactStoreService, artifactStore)
+    );
 }
 
 export function dracoSolver(
@@ -86,13 +136,6 @@ export function dracoSolver(
     gen(function* () {
       const sample = state.sample;
       const problem = sample.input;
-      const criteriaResult = readCriteria(sample.metadata?.["criteria"]);
-      if (Result.isFailure(criteriaResult)) {
-        return yield* fail(
-          new SolverError({ message: criteriaResult.failure })
-        );
-      }
-      const criteria = criteriaResult.success;
       const { generation, generationKey } = yield* runGeneration({
         config,
         taskId: sample.id,
@@ -105,16 +148,8 @@ export function dracoSolver(
           status: generation.status,
           error: generation.error,
         });
-        return completedState(state, generation, []);
       }
-      const verdicts = yield* runJudge({
-        config,
-        generationKey,
-        problem,
-        responseText: generation.content ?? "",
-        criteria,
-      });
-      return completedState(state, generation, verdicts);
+      return completedState(state, generation, generationKey);
     }).pipe(
       provideService(Responses, responses),
       provideService(ArtifactStoreService, artifactStore)
@@ -470,7 +505,7 @@ function gradeOneCriterion(opts: {
 function completedState(
   state: TaskState,
   generation: GenerationResult,
-  verdicts: JudgeRun[]
+  generationKey: string
 ): TaskState {
   const messages: ModelMessage[] = [
     { role: MessageRole.User, content: state.sample.input },
@@ -501,7 +536,7 @@ function completedState(
       metadata: {
         ...state.sample.metadata,
         generation,
-        verdicts,
+        [GENERATION_KEY_METADATA_KEY]: generationKey,
         domain: state.sample.metadata?.["domain"],
       },
     },
