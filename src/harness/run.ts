@@ -215,7 +215,10 @@ function evaluateOne(
         messages: state.messages,
         responseItems: state.responseItems,
         requestBody: state.requestBody,
-        metadata: state.sample.metadata,
+        metadata:
+          score.metadata === undefined
+            ? state.sample.metadata
+            : { ...state.sample.metadata, ...score.metadata },
         input: sample.input,
         target: sample.target.text,
       }),

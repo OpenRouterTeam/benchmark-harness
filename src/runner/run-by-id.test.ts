@@ -167,11 +167,15 @@ describe("solver selection", () => {
           answer: "A",
           explanation: "",
           usage: { totalCost: 0.5 },
+          metadata: { verdict: "yes" },
         })
       ),
     });
     assertSuccess(counted);
     expect(counted.success.result.usage.totalCost).toBe(0.5);
+    expect(counted.success.result.sampleScores[0]?.metadata).toMatchObject({
+      verdict: "yes",
+    });
     const failed = await runBenchmarkById({
       ...input,
       injectedBenchmark: judged(() =>

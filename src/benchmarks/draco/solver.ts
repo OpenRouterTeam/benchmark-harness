@@ -112,13 +112,14 @@ export function dracoJudgedScorer(
               responseText,
               criteria: criteriaResult.success,
             });
-      return yield* score(
+      const result = yield* score(
         {
           ...state,
           sample: { ...state.sample, metadata: { ...metadata, verdicts } },
         },
         target
       );
+      return { ...result, metadata: { verdicts } };
     }).pipe(
       provideService(Responses, responses),
       provideService(ArtifactStoreService, artifactStore)

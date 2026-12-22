@@ -55,7 +55,13 @@ export function gradedScorer(
               },
             };
       const result = yield* score(gradedState, target);
-      return { ...result, ...definedValues({ usage: graded?.usage }) };
+      return {
+        ...result,
+        ...definedValues({
+          usage: graded?.usage,
+          metadata: graded?.metadata,
+        }),
+      };
     });
 }
 
