@@ -9,10 +9,11 @@ import type { Benchmark } from "../../types";
 import { makeSearchBenchmarkLayer } from "../core/benchmark";
 import { DEEP_RESEARCH_INSTRUCTIONS } from "../core/prompts";
 import type { SearchSolverOptions } from "../core/solver";
+import { searchSolver } from "../core/solver";
 import {
   answerEquivalenceRunLevelScores,
   answerEquivalenceScorer,
-  makeAnswerEquivalenceSolver,
+  makeAnswerEquivalenceScorer,
 } from "../grading/answer-equivalence-benchmark";
 import { makeBrowseCompDatasetLayer } from "./dataset";
 
@@ -24,7 +25,7 @@ export function makeBrowseCompSolver(
   responses: ResponsesService,
   options: SearchSolverOptions
 ): SolverService {
-  return makeAnswerEquivalenceSolver(responses, options);
+  return searchSolver(responses, options);
 }
 
 export function browseCompScorer(
@@ -46,7 +47,7 @@ export const BROWSECOMP_BENCHMARK: Benchmark = {
       temperature: BROWSECOMP_TEMPERATURE,
       makeDatasetLayer: makeBrowseCompDatasetLayer,
       makeSolver: makeBrowseCompSolver,
-      scorer: browseCompScorer,
+      makeScorer: makeAnswerEquivalenceScorer,
     }),
   runLevelScores: browseCompRunLevelScores,
 };

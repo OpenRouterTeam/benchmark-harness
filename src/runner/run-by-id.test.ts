@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { promise, succeed } from "effect/Effect";
+import { fail, promise, succeed } from "effect/Effect";
 import {
   mergeAll as layerMergeAll,
   succeed as layerSucceed,
@@ -16,9 +16,10 @@ import { defineSingleTurnBenchmark } from "../benchmarks/define-single-turn-benc
 import { gpqaScorer, gpqaSolver } from "../benchmarks/gpqa";
 import type { Benchmark } from "../benchmarks/types";
 import { makeGcsCacheStore } from "../datasets/cache-store";
-import { MessageRole } from "../harness/core";
+import { MessageRole, ModelError, ScoreValue } from "../harness/core";
 import { Dataset } from "../harness/dataset";
 import { Scorer } from "../harness/scorer";
+import type { ScorerService } from "../harness/scorer";
 import { Solver } from "../harness/solver";
 import type { SolverService } from "../harness/solver";
 import { layerFail } from "../internal/layer";
@@ -144,6 +145,44 @@ describe("solver selection", () => {
     });
     assertSuccess(result);
     expect(result.success.result.metrics.accuracy).toBe(1);
+  });
+
+  it("counts scorer usage and scores a scorer model error as incorrect", async () => {
+    const judged = (
+      score: ScorerService
+    ): Benchmark<InjectedBenchmarkRunConfig> => ({
+      ...benchmark,
+      makeLayer: (runInput) =>
+        layerMergeAll(
+          benchmark.makeDatasetLayer(runInput.datasetRetry),
+          layerSucceed(Solver, answer("Answer: A")),
+          layerSucceed(Scorer, score)
+        ),
+    });
+    const counted = await runBenchmarkById({
+      ...input,
+      injectedBenchmark: judged(() =>
+        succeed({
+          value: ScoreValue.Correct,
+          answer: "A",
+          explanation: "",
+          usage: { totalCost: 0.5 },
+        })
+      ),
+    });
+    assertSuccess(counted);
+    expect(counted.success.result.usage.totalCost).toBe(0.5);
+    const failed = await runBenchmarkById({
+      ...input,
+      injectedBenchmark: judged(() =>
+        fail(new ModelError({ message: "judge rejected", status: 400 }))
+      ),
+    });
+    assertSuccess(failed);
+    expect(failed.success.result.metrics.accuracy).toBe(0);
+    expect(failed.success.result.sampleScores[0]?.score.explanation).toContain(
+      "judge rejected"
+    );
   });
 
   it("rejects a malformed override before loading the built-in dataset", async () => {

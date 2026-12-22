@@ -1,10 +1,11 @@
 import type { Effect } from "effect/Effect";
-import { fail, flatMap, gen, succeed } from "effect/Effect";
+import { fail, gen, succeed } from "effect/Effect";
 import * as Result from "effect/Result";
 
 import type { Score, Target, TaskState } from "../../../harness/core";
 import { ScoreValue, SolverError } from "../../../harness/core";
 import type { RunResult } from "../../../harness/run";
+import type { ScorerService } from "../../../harness/scorer";
 import type { SolverService } from "../../../harness/solver";
 import { definedValues } from "../../../internal/guards";
 import { parseSchema, z } from "../../../internal/zod";
@@ -17,7 +18,11 @@ import { makeSearchBenchmarkLayer } from "../core/benchmark";
 import { DEEP_RESEARCH_INSTRUCTIONS } from "../core/prompts";
 import type { SearchSolverOptions } from "../core/solver";
 import { searchSolver } from "../core/solver";
-import { withJudgeOutcome } from "../grading/answer-equivalence-benchmark";
+import type { GradingStage } from "../grading/answer-equivalence-benchmark";
+import {
+  gradedScorer,
+  judgeConfigFromOptions,
+} from "../grading/answer-equivalence-benchmark";
 import { makeDsqaDatasetLayer } from "./dataset";
 import type { DsqaVerdict } from "./grader";
 import { DSQA_JUDGE_CONFIG, DsqaVerdictSchema, dsqaJudgeSpec } from "./grader";
@@ -118,12 +123,12 @@ export function calculateDsqaGrade(
 function judgeStage(
   responses: ResponsesService,
   judgeConfig: JudgeConfig
-): SolverService {
+): GradingStage {
   return (state) =>
     gen(function* () {
       const answer = state.output?.completion ?? "";
       if (answer === "") {
-        return state;
+        return undefined;
       }
       const promptType = state.sample.metadata?.["prompt_type"];
       if (typeof promptType !== "string") {
@@ -141,9 +146,14 @@ function judgeStage(
           response: answer,
         })
       );
-      return withJudgeOutcome(state, judged.usage, {
-        [VERDICT_METADATA_KEY]: judged.verdict,
-        ...definedValues({ [VERDICT_ERROR_METADATA_KEY]: judged.parseError }),
+      return definedValues({
+        metadata: {
+          [VERDICT_METADATA_KEY]: judged.verdict,
+          ...definedValues({
+            [VERDICT_ERROR_METADATA_KEY]: judged.parseError,
+          }),
+        },
+        usage: judged.usage,
       });
     });
 }
@@ -152,15 +162,17 @@ export function makeDsqaSolver(
   responses: ResponsesService,
   options: SearchSolverOptions
 ): SolverService {
-  const solve = searchSolver(responses, options);
-  const judge = judgeStage(responses, {
-    ...DSQA_JUDGE_CONFIG,
-    ...definedValues({
-      versionOverride: options.versionOverride,
-      retry: options.retry,
-    }),
-  });
-  return (state) => solve(state).pipe(flatMap(judge));
+  return searchSolver(responses, options);
+}
+
+export function makeDsqaScorer(
+  responses: ResponsesService,
+  options: SearchSolverOptions
+): ScorerService {
+  return gradedScorer(
+    judgeStage(responses, judgeConfigFromOptions(DSQA_JUDGE_CONFIG, options)),
+    dsqaScorer
+  );
 }
 
 export function dsqaScorer(
@@ -280,7 +292,7 @@ export const DSQA_BENCHMARK: Benchmark = {
       temperature: 0,
       makeDatasetLayer: makeDsqaDatasetLayer,
       makeSolver: makeDsqaSolver,
-      scorer: dsqaScorer,
+      makeScorer: makeDsqaScorer,
     }),
   runLevelScores: dsqaRunLevelScores,
   primaryScore: dsqaPrimaryScore,

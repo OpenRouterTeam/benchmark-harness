@@ -46,6 +46,7 @@ import { aggregateScores } from "./metric";
 import { CheckpointStore, ProgressReporter } from "./progress";
 import { Scorer } from "./scorer";
 import { Solver } from "./solver";
+import { mergeModelUsages } from "./usage";
 
 export interface RunConfig {
   readonly epochs: number;
@@ -218,7 +219,7 @@ function evaluateOne(
         input: sample.input,
         target: sample.target.text,
       }),
-      usage: state.output?.usage,
+      usage: mergeModelUsages([state.output?.usage, score.usage]),
       generationTimeMs: state.output?.generationTimeMs,
     } as const;
   }).pipe(

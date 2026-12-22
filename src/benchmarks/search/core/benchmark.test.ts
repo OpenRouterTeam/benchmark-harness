@@ -222,7 +222,7 @@ describe("makeSearchBenchmarkLayer", () => {
             );
             return { ...state, completed: true };
           }),
-        scorer: () =>
+        makeScorer: () => () =>
           effectSucceed({
             value: ScoreValue.Correct,
             answer: "",

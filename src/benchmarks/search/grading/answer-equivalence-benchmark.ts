@@ -1,24 +1,24 @@
 import type { Effect } from "effect/Effect";
-import { flatMap, gen, succeed } from "effect/Effect";
+import { gen, succeed } from "effect/Effect";
 import * as Result from "effect/Result";
 
 import type {
+  ModelError,
   ModelUsage,
   Score,
+  SolverError,
   Target,
   TaskState,
 } from "../../../harness/core";
 import { ScoreValue } from "../../../harness/core";
 import type { RunResult } from "../../../harness/run";
-import type { SolverService } from "../../../harness/solver";
+import type { ScorerService } from "../../../harness/scorer";
 import { definedValues } from "../../../internal/guards";
 import { parseSchema } from "../../../internal/zod";
 import type { JudgeConfig } from "../../../judge/judge";
 import { judgeCall } from "../../../judge/judge";
 import type { ResponsesService } from "../../../providers/responses-client";
 import type { SearchSolverOptions } from "../core/solver";
-import { searchSolver } from "../core/solver";
-import { mergeModelUsages } from "../core/usage";
 import type { AnswerEquivalenceVerdict } from "./answer-equivalence";
 import {
   ANSWER_EQUIVALENCE_JUDGE_CONFIG,
@@ -28,15 +28,59 @@ import {
 
 const VERDICT_METADATA_KEY = "verdict" as const;
 
+export interface GradingOutcome {
+  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly usage?: ModelUsage;
+}
+
+export type GradingStage = (
+  state: TaskState
+) => Effect<GradingOutcome | undefined, ModelError | SolverError>;
+
+export function gradedScorer(
+  grade: GradingStage,
+  score: (state: TaskState, target: Target) => Effect<Score, never>
+): ScorerService {
+  return (state, target) =>
+    gen(function* () {
+      const graded = yield* grade(state);
+      const gradedState =
+        graded === undefined
+          ? state
+          : {
+              ...state,
+              sample: {
+                ...state.sample,
+                metadata: { ...state.sample.metadata, ...graded.metadata },
+              },
+            };
+      const result = yield* score(gradedState, target);
+      return { ...result, ...definedValues({ usage: graded?.usage }) };
+    });
+}
+
+export function judgeConfigFromOptions(
+  base: JudgeConfig,
+  options: SearchSolverOptions
+): JudgeConfig {
+  return {
+    ...base,
+    ...definedValues({
+      versionOverride: options.versionOverride,
+      retry: options.retry,
+    }),
+  };
+}
+
 function judgeStage(
   responses: ResponsesService,
   judgeConfig: JudgeConfig
-): SolverService {
+): GradingStage {
   return (state) =>
     gen(function* () {
       const answer = state.output?.completion ?? "";
       if (answer === "") {
-        return state;
+        return undefined;
       }
       const judged = yield* judgeCall(
         responses,
@@ -47,46 +91,24 @@ function judgeStage(
           correctAnswer: state.sample.target.text,
         })
       );
-      return withJudgeOutcome(state, judged.usage, {
-        [VERDICT_METADATA_KEY]: judged.verdict,
+      return definedValues({
+        metadata: { [VERDICT_METADATA_KEY]: judged.verdict },
+        usage: judged.usage,
       });
     });
 }
 
-export function withJudgeOutcome(
-  state: TaskState,
-  judgeUsage: ModelUsage | undefined,
-  metadata: Readonly<Record<string, unknown>>
-): TaskState {
-  const usage = mergeModelUsages([state.output?.usage, judgeUsage]);
-  return {
-    ...state,
-    ...definedValues({
-      output:
-        state.output !== undefined
-          ? { ...state.output, ...definedValues({ usage }) }
-          : undefined,
-    }),
-    sample: {
-      ...state.sample,
-      metadata: { ...state.sample.metadata, ...metadata },
-    },
-  };
-}
-
-export function makeAnswerEquivalenceSolver(
+export function makeAnswerEquivalenceScorer(
   responses: ResponsesService,
   options: SearchSolverOptions
-): SolverService {
-  const solve = searchSolver(responses, options);
-  const judge = judgeStage(responses, {
-    ...ANSWER_EQUIVALENCE_JUDGE_CONFIG,
-    ...definedValues({
-      versionOverride: options.versionOverride,
-      retry: options.retry,
-    }),
-  });
-  return (state) => solve(state).pipe(flatMap(judge));
+): ScorerService {
+  return gradedScorer(
+    judgeStage(
+      responses,
+      judgeConfigFromOptions(ANSWER_EQUIVALENCE_JUDGE_CONFIG, options)
+    ),
+    answerEquivalenceScorer
+  );
 }
 
 export function answerEquivalenceScorer(

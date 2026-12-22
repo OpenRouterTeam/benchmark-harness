@@ -12,6 +12,7 @@ import { initialTaskState, ScoreValue } from "../../../harness/core";
 import type { SampleScore } from "../../../harness/metric";
 import { aggregateScores } from "../../../harness/metric";
 import type { RunResult } from "../../../harness/run";
+import { mergeModelUsages } from "../../../harness/usage";
 import { assertSuccess } from "../../../internal/testing";
 import { parseSchema } from "../../../internal/zod";
 import type {
@@ -25,6 +26,7 @@ import {
   dsqaPrimaryScore,
   dsqaRunLevelScores,
   dsqaScorer,
+  makeDsqaScorer,
   makeDsqaSolver,
 } from "./benchmark";
 
@@ -125,21 +127,30 @@ describe("DSQA benchmark", () => {
         );
       },
     };
-    const solver = makeDsqaSolver(service, {
+    const solverOptions = {
       model: "m",
       instructions: "research it",
       lane: makeLane(),
       reasoningEffort: "high",
-    });
+    } as const;
     const state = await runPromise(
-      solver(initialTaskState(SAMPLE)).pipe(
+      makeDsqaSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
     );
+    const dsqaResult = await runPromise(
+      makeDsqaScorer(service, solverOptions)(state, SAMPLE.target)
+    );
     expect(calls).toBe(2);
-    expect(state.output?.usage?.totalCost).toBeCloseTo(0.021, 5);
-    expect(state.sample.metadata?.["verdict"]).toEqual(VERDICT);
-    const dsqaResult = await runPromise(dsqaScorer(state, SAMPLE.target));
+    expect(
+      mergeModelUsages([state.output?.usage, dsqaResult.usage])?.totalCost
+    ).toBeCloseTo(0.021, 5);
+    expect(dsqaResult.trajectory).toMatchObject({
+      runs: [{ verdict: VERDICT }],
+    });
     expect(dsqaResult.value).toBe(ScoreValue.Correct);
   });
   it("scores a persistent completed blank answer as incorrect after retries", async () => {
@@ -189,21 +200,28 @@ describe("DSQA benchmark", () => {
         );
       },
     };
-    const solver = makeDsqaSolver(service, {
+    const solverOptions = {
       model: "m",
       instructions: "research it",
       lane: makeLane(),
       retry: { maxRetries: 0 },
       reasoningEffort: "high",
-    });
+    } as const;
     const state = await runPromise(
-      solver(initialTaskState(SAMPLE)).pipe(
+      makeDsqaSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
     );
-    const score = await runPromise(dsqaScorer(state, SAMPLE.target));
+    const { usage, ...score } = await runPromise(
+      makeDsqaScorer(service, solverOptions)(state, SAMPLE.target)
+    );
     expect(calls).toBe(2);
-    expect(state.output?.usage?.totalCost).toBeCloseTo(0.021, 5);
+    expect(
+      mergeModelUsages([state.output?.usage, usage])?.totalCost
+    ).toBeCloseTo(0.021, 5);
     expect(score.value).toBe(ScoreValue.Incorrect);
     expect(score.trajectory).toEqual({
       kind: "judge_runs",

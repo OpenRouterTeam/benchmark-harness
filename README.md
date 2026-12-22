@@ -11,7 +11,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes. Report security
 
 ## Run a different solver
 
-Trusted callers of `runBenchmarkById` can replace the solver on any benchmark without cloning it or changing its dataset, scorer or ID. Omitting it preserves the original solver.
+Trusted callers of `runBenchmarkById` can replace the solver on any benchmark without cloning it or changing its dataset, scorer or ID. LLM judges run in scorers, so a replaced solver is still graded. Omitting it preserves the original solver.
 
 ```ts
 const result = await runBenchmarkById({

@@ -1,7 +1,7 @@
 import { gen } from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import type { Layer } from "effect/Layer";
-import { effect, mergeAll, provide, succeed } from "effect/Layer";
+import { effect, mergeAll, provide } from "effect/Layer";
 
 import type { Dataset } from "../../../harness/dataset";
 import type { ScorerService } from "../../../harness/scorer";
@@ -32,7 +32,10 @@ interface SearchBenchmarkLayerDefinition {
     responses: ResponsesService,
     options: SearchSolverOptions
   ) => SolverService;
-  readonly scorer: ScorerService;
+  readonly makeScorer: (
+    responses: ResponsesService,
+    options: SearchSolverOptions
+  ) => ScorerService;
   readonly maxOutputTokens?: number;
 }
 
@@ -117,9 +120,14 @@ export function makeSearchBenchmarkLayer(
       return Solver.of(definition.makeSolver(responses, options));
     })
   );
+  const scorerLayer = effect(Scorer)(
+    gen(function* () {
+      const responses = yield* Responses;
+      return Scorer.of(definition.makeScorer(responses, options));
+    })
+  );
   return mergeAll(
     definition.makeDatasetLayer(input.datasetRetry),
-    solverLayer.pipe(provide(responsesLayer)),
-    succeed(Scorer, Scorer.of(definition.scorer))
+    mergeAll(solverLayer, scorerLayer).pipe(provide(responsesLayer))
   );
 }
