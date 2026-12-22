@@ -80,6 +80,27 @@ describe("createWorkloadIdentityApiKey", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("reuses a token shorter than the refresh margin for half its lifetime", async () => {
+    let now = 0;
+    const { fetcher, requests } = exchangeFetcher([
+      tokenReply("access-1", 60),
+      tokenReply("access-2", 60),
+    ]);
+    const apiKey = createWorkloadIdentityApiKey({
+      federationPolicyId: POLICY_ID,
+      subjectToken: () => Promise.resolve("subject-jwt"),
+      fetcher,
+      now: () => now,
+    });
+
+    expect(await resolveApiKey(apiKey)).toBe("access-1");
+    now = 29_000;
+    expect(await resolveApiKey(apiKey)).toBe("access-1");
+    now = 30_000;
+    expect(await resolveApiKey(apiKey)).toBe("access-2");
+    expect(requests).toHaveLength(2);
+  });
+
   it("shares one exchange between concurrent callers", async () => {
     const { fetcher, requests } = exchangeFetcher([tokenReply("access-1")]);
     const apiKey = createWorkloadIdentityApiKey({

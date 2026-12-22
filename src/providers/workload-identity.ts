@@ -97,7 +97,7 @@ export function createWorkloadIdentityApiKey(config: {
     retryConfig: { strategy: "none" },
   });
   let cached:
-    | { readonly token: string; readonly expiresAt: number }
+    | { readonly token: string; readonly refreshAt: number }
     | undefined;
   let pending: Promise<string> | undefined;
 
@@ -129,12 +129,17 @@ export function createWorkloadIdentityApiKey(config: {
       );
     }
     const { accessToken, expiresIn } = result.value;
-    cached = { token: accessToken, expiresAt: startedAt + expiresIn * 1000 };
+    const lifetimeMs = expiresIn * 1000;
+    cached = {
+      token: accessToken,
+      refreshAt:
+        startedAt + Math.max(lifetimeMs - REFRESH_MARGIN_MS, lifetimeMs / 2),
+    };
     return accessToken;
   };
 
   return () => {
-    if (cached !== undefined && cached.expiresAt - now() > REFRESH_MARGIN_MS) {
+    if (cached !== undefined && now() < cached.refreshAt) {
       return Promise.resolve(cached.token);
     }
     pending ??= exchange().finally(() => {
