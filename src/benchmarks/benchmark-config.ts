@@ -235,7 +235,9 @@ export type ToolCallFormatsBenchmarkConfig = z.infer<
   typeof ToolCallFormatsBenchmarkConfigSchema
 >;
 
-export const ToolCallSchemaFuzzOptionsSchema = z.object({});
+export const ToolCallSchemaFuzzOptionsSchema = z.object({
+  generator: z.literal("realistic").optional(),
+});
 
 export const ToolCallSchemaFuzzBenchmarkConfigSchema = z.object({
   benchmarkId: z.literal("toolcall_schema_fuzz"),
