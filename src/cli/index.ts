@@ -537,6 +537,7 @@ export function buildBenchmarkConfig(opts: {
     case "ifstruct":
     case "toolcall_formats":
     case "toolcall_schema_fuzz":
+    case "context_needle":
     case "search_browsecomp":
     case "search_hle":
     case "search_dsqa":

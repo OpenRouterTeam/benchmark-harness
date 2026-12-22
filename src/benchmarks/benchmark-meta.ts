@@ -57,6 +57,12 @@ export const TOOLCALL_SCHEMA_FUZZ_META = {
   temperature: 0,
 } as const satisfies BenchmarkMeta;
 
+export const CONTEXT_NEEDLE_META = {
+  id: "context_needle",
+  defaultEpochs: 1,
+  temperature: 0,
+} as const satisfies BenchmarkMeta;
+
 export const BROWSECOMP_META = {
   id: "search_browsecomp",
   defaultEpochs: 1,
@@ -105,6 +111,7 @@ const BENCHMARK_META: Readonly<Record<string, BenchmarkMeta>> = {
   [IFSTRUCT_META.id]: IFSTRUCT_META,
   [TOOLCALL_FORMATS_META.id]: TOOLCALL_FORMATS_META,
   [TOOLCALL_SCHEMA_FUZZ_META.id]: TOOLCALL_SCHEMA_FUZZ_META,
+  [CONTEXT_NEEDLE_META.id]: CONTEXT_NEEDLE_META,
   [BROWSECOMP_META.id]: BROWSECOMP_META,
   [HLE_META.id]: HLE_META,
   [DSQA_META.id]: DSQA_META,
