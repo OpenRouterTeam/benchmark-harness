@@ -22,7 +22,6 @@ import {
 } from "./profbench/grader-prompts";
 import { SearchLaneConfigSchema } from "./search/core/config";
 import { BankingRetrievalConfigSchema } from "./tau3-bench-banking/retrieval-config";
-import { ToolCallSchemaFuzzGenerator } from "./toolcall-schema-fuzz/options";
 
 export const GEMINI_MEDIA_RESOLUTIONS = [
   "MEDIA_RESOLUTION_UNSPECIFIED",
@@ -236,11 +235,7 @@ export type ToolCallFormatsBenchmarkConfig = z.infer<
   typeof ToolCallFormatsBenchmarkConfigSchema
 >;
 
-export const ToolCallSchemaFuzzOptionsSchema = z.object({
-  generator: z
-    .enum(ToolCallSchemaFuzzGenerator)
-    .default(ToolCallSchemaFuzzGenerator.Realistic),
-});
+export const ToolCallSchemaFuzzOptionsSchema = z.object({});
 
 export const ToolCallSchemaFuzzBenchmarkConfigSchema = z.object({
   benchmarkId: z.literal("toolcall_schema_fuzz"),

@@ -20,7 +20,6 @@ import { TOOLCALL_SCHEMA_FUZZ_META } from "../benchmark-meta";
 import type { Benchmark, BenchmarkRunInput } from "../types";
 import { caseLookup, toolCallSchemaFuzzCases } from "./cases";
 import { makeToolCallSchemaFuzzDatasetLayer } from "./dataset";
-import { ToolCallSchemaFuzzGenerator } from "./options";
 import { makeToolCallSchemaFuzzScorer } from "./scorer";
 import { toolCallSchemaFuzzSolver } from "./solver";
 
@@ -28,20 +27,6 @@ function isToolCallSchemaFuzzConfig(
   config: BenchmarkRunConfig
 ): config is ToolCallSchemaFuzzBenchmarkConfig {
   return config.benchmarkId === TOOLCALL_SCHEMA_FUZZ_META.id;
-}
-
-function datasetLayerFor(
-  generator: ToolCallSchemaFuzzGenerator
-): Layer<Dataset, Error> {
-  const cases = toolCallSchemaFuzzCases({ generator });
-  if (cases.length === 0) {
-    return layerFail(
-      new Error(
-        `${TOOLCALL_SCHEMA_FUZZ_META.id} generator "${generator}" has no cases`
-      )
-    );
-  }
-  return makeToolCallSchemaFuzzDatasetLayer(cases);
 }
 
 function makeLayer(
@@ -55,9 +40,7 @@ function makeLayer(
       )
     );
   }
-  const lookup = caseLookup(
-    toolCallSchemaFuzzCases({ generator: config.generator })
-  );
+  const lookup = caseLookup(toolCallSchemaFuzzCases());
   const solverLayer = layerEffect(Solver)(
     gen(function* () {
       const client = yield* HttpClient.HttpClient;
@@ -97,7 +80,7 @@ function makeLayer(
     })
   );
   return layerMergeAll(
-    datasetLayerFor(config.generator),
+    makeToolCallSchemaFuzzDatasetLayer(toolCallSchemaFuzzCases()),
     solverLayer,
     layerSucceed(Scorer, Scorer.of(makeToolCallSchemaFuzzScorer(lookup)))
   );
@@ -108,18 +91,6 @@ export const TOOLCALL_SCHEMA_FUZZ_BENCHMARK: Benchmark = {
   temperature: TOOLCALL_SCHEMA_FUZZ_META.temperature,
   defaultEpochs: TOOLCALL_SCHEMA_FUZZ_META.defaultEpochs,
   makeDatasetLayer: () =>
-    makeToolCallSchemaFuzzDatasetLayer(
-      toolCallSchemaFuzzCases({
-        generator: ToolCallSchemaFuzzGenerator.Realistic,
-      })
-    ),
-  makeDatasetLayerForConfig: (config) =>
-    isToolCallSchemaFuzzConfig(config)
-      ? datasetLayerFor(config.generator)
-      : layerFail(
-          new Error(
-            `${TOOLCALL_SCHEMA_FUZZ_META.id} received mismatched benchmarkConfig`
-          )
-        ),
+    makeToolCallSchemaFuzzDatasetLayer(toolCallSchemaFuzzCases()),
   makeLayer,
 };

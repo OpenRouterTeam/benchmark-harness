@@ -7,11 +7,8 @@ import { runCollect } from "effect/Stream";
 import { Dataset } from "../../harness/dataset";
 import { toolCallSchemaFuzzCases } from "./cases";
 import { makeToolCallSchemaFuzzDatasetLayer } from "./dataset";
-import { ToolCallSchemaFuzzGenerator } from "./options";
 
-const REALISTIC = toolCallSchemaFuzzCases({
-  generator: ToolCallSchemaFuzzGenerator.Realistic,
-});
+const REALISTIC = toolCallSchemaFuzzCases();
 
 describe("makeToolCallSchemaFuzzDatasetLayer", () => {
   it("serves every realistic case and honours range slicing", async () => {
