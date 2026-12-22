@@ -4,6 +4,8 @@ import * as Result from "effect/Result";
 
 import type { ToolCall } from "../../../harness/core";
 import { parseSchema, z } from "../../../internal/zod";
+import type { ApiKey } from "../../../providers/api-key";
+import { resolveApiKey } from "../../../providers/api-key";
 import { TOOLCALL_SCHEMA_FUZZ_META } from "../../benchmark-meta";
 import type { GridDraw } from "../grid";
 import { scoreFuzzToolCalls } from "../scorer";
@@ -77,7 +79,7 @@ export function openRouterChat({
   apiKey,
   baseUrl,
 }: {
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly baseUrl: string;
 }): Complete {
   return async (body) => {
@@ -85,7 +87,7 @@ export function openRouterChat({
       const response = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
         headers: {
-          authorization: `Bearer ${apiKey}`,
+          authorization: `Bearer ${await resolveApiKey(apiKey)}`,
           "content-type": "application/json",
         },
         body: JSON.stringify(body),

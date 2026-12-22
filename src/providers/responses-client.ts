@@ -59,6 +59,7 @@ import {
   RESPONSE_CACHE_TTL_HEADER,
   RESPONSE_CACHE_TTL_SECONDS,
 } from "../runtime/response-cache";
+import type { ApiKey } from "./api-key";
 import {
   BENCH_HARNESS_APP_REFERRER,
   BENCH_HARNESS_APP_TITLE,
@@ -124,7 +125,7 @@ export interface ResponsesSendOptions {
 }
 
 export interface ResponsesConfig {
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly baseUrl?: string;
   readonly sessionId?: string;
   readonly traceHeaders?: Readonly<Record<string, string>>;

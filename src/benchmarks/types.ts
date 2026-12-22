@@ -7,6 +7,7 @@ import type { Model } from "../harness/model";
 import type { RunResult } from "../harness/run";
 import type { Scorer } from "../harness/scorer";
 import type { Solver } from "../harness/solver";
+import type { ApiKey } from "../providers/api-key";
 import type { ResponsesModel } from "../providers/responses-model";
 import type { RetryConfig } from "../runtime/retry";
 import type {
@@ -17,7 +18,7 @@ import type {
 export interface BenchmarkRunInput<
   Config extends BenchmarkRunConfig = KeplerBenchmarkRunConfig,
 > {
-  readonly apiKey: string;
+  readonly apiKey: ApiKey;
   readonly routing?: BenchmarkRouting;
   readonly baseUrl?: string;
   readonly benchmarkConfig: Config;
