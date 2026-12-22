@@ -22,6 +22,7 @@ import type {
 import { initialTaskState, ScoreValue } from "../../../harness/core";
 import type { SampleScore } from "../../../harness/metric";
 import type { RunResult } from "../../../harness/run";
+import { mergeModelUsages } from "../../../harness/usage";
 import { assertSuccess } from "../../../internal/testing";
 import { parseSchema } from "../../../internal/zod";
 import type {
@@ -32,6 +33,7 @@ import type {
 import { ResponsesError } from "../../../providers/responses-client";
 import type { SearchLaneConfig } from "../core/config";
 import { SearchLaneConfigSchema } from "../core/config";
+import { makeAnswerEquivalenceScorer } from "../grading/answer-equivalence-benchmark";
 import { hleRunLevelScores, hleScorer, makeHleSolver } from "./benchmark";
 
 const SAMPLE: Sample = {
@@ -154,24 +156,30 @@ describe("makeHleSolver", () => {
         );
       },
     };
-    const solver = makeHleSolver(service, {
+    const solverOptions = {
       model: "m",
       instructions: "research it",
       lane: makeLane(),
       versionOverride: "worker-version",
       reasoningEffort: "high",
-    });
+    } as const;
     const state = await runPromise(
-      solver(initialTaskState(SAMPLE)).pipe(
+      makeHleSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
+    );
+    const score = await runPromise(
+      makeAnswerEquivalenceScorer(service, solverOptions)(state, SAMPLE.target)
     );
     expect(requests).toHaveLength(2);
     expect(options.map((option) => option.versionOverride)).toEqual([
       "worker-version",
       "worker-version",
     ]);
-    expect(state.output?.usage).toEqual({
+    expect(mergeModelUsages([state.output?.usage, score.usage])).toEqual({
       inputTokens: 14,
       outputTokens: 7,
       totalTokens: 21,
@@ -183,7 +191,6 @@ describe("makeHleSolver", () => {
         toolCallsExecuted: 3,
       },
     });
-    const score = await runPromise(hleScorer(state, SAMPLE.target));
     expect(score.value).toBe(ScoreValue.Correct);
   });
   it("retries a transient judge failure without rerunning generation", async () => {
@@ -214,17 +221,23 @@ describe("makeHleSolver", () => {
               );
         }),
     };
-    const solver = makeHleSolver(service, {
+    const solverOptions = {
       model: "m",
       instructions: "research it",
       lane: makeLane(),
       retry: { maxRetries: 2, baseDelayMs: 1 },
       reasoningEffort: "high",
-    });
-    await runPromise(
-      solver(initialTaskState(SAMPLE)).pipe(
+    } as const;
+    const state = await runPromise(
+      makeHleSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
+    );
+    await runPromise(
+      makeAnswerEquivalenceScorer(service, solverOptions)(state, SAMPLE.target)
     );
     expect(generationAttempts).toBe(1);
     expect(judgeAttempts).toBe(2);

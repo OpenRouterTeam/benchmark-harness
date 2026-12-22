@@ -26,6 +26,7 @@ import type {
 } from "../../../providers/responses-client";
 import { ResponsesError } from "../../../providers/responses-client";
 import { SearchLaneConfigSchema } from "../core/config";
+import { makeAnswerEquivalenceScorer } from "../grading/answer-equivalence-benchmark";
 import {
   browseCompRunLevelScores,
   browseCompScorer,
@@ -185,21 +186,27 @@ describe("makeBrowseCompSolver", () => {
         );
       },
     };
-    const solver = makeBrowseCompSolver(service, {
+    const solverOptions = {
       model: "m",
       instructions: "research it",
       lane: makeLane(),
       reasoningEffort: "high",
-    });
+    } as const;
     const state = await runPromise(
-      solver(initialTaskState(SAMPLE)).pipe(
+      makeBrowseCompSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
     );
+    const score = await runPromise(
+      makeAnswerEquivalenceScorer(service, solverOptions)(state, SAMPLE.target)
+    );
     expect(sent).toHaveLength(2);
-    expect(state.output?.usage?.totalCost).toBeCloseTo(0.021, 5);
+    expect(state.output?.usage?.totalCost).toBeCloseTo(0.02, 5);
+    expect(score.usage?.totalCost).toBeCloseTo(0.001, 5);
     expect(state.output?.usage?.serverToolUse?.webSearchRequests).toBe(3);
-    const score = await runPromise(browseCompScorer(state, SAMPLE.target));
     expect(score.value).toBe(ScoreValue.Correct);
     expect(score.answer).toBe("42");
   });
@@ -230,20 +237,25 @@ describe("makeBrowseCompSolver", () => {
               );
         }),
     };
-    const solver = makeBrowseCompSolver(service, {
+    const solverOptions = {
       model: "m",
       instructions: "research it",
       lane: makeLane(),
       retry: { maxRetries: 2, baseDelayMs: 1 },
       reasoningEffort: "high",
-    });
+    } as const;
     const state = await runPromise(
-      solver(initialTaskState(SAMPLE)).pipe(
+      makeBrowseCompSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
     );
+    const score = await runPromise(
+      makeAnswerEquivalenceScorer(service, solverOptions)(state, SAMPLE.target)
+    );
     expect(judgeAttempts).toBe(2);
-    const score = await runPromise(browseCompScorer(state, SAMPLE.target));
     expect(score.value).toBe(ScoreValue.Correct);
   });
   it("skips the judge call entirely on an empty answer", async () => {

@@ -23,6 +23,7 @@ import {
   noopCheckpointLayer,
 } from "../../../test/helpers/noop-progress-layer";
 import { initialTaskState } from "../../harness/core";
+import { Scorer } from "../../harness/scorer";
 import { Solver } from "../../harness/solver";
 import { isRecord } from "../../internal/guards";
 import type {
@@ -41,7 +42,7 @@ import {
   makeFsArtifactStoreLayer,
 } from "./artifact-store";
 import type { Criterion, DracoPanelConfig } from "./schemas";
-import { dracoSolver } from "./solver";
+import { dracoJudgedScorer, dracoSolver } from "./solver";
 
 function fixtureResponsesLayer(
   onSend: (model: string) => void,
@@ -129,17 +130,26 @@ async function runSolver(
       return Solver.of(dracoSolver(responses, artifactStore, { config }));
     })
   );
+  const scorerLayer = effect(Scorer)(
+    gen(function* () {
+      const responses = yield* Responses;
+      const artifactStore = yield* ArtifactStoreService;
+      return Scorer.of(dracoJudgedScorer(responses, artifactStore, { config }));
+    })
+  );
   const { state, generationIdEntries } = await runPromise(
     withFreshGenerationIds(
       gen(function* () {
         const solver = yield* Solver;
+        const scorer = yield* Scorer;
         const solvedState = yield* solver(sample());
+        yield* scorer(solvedState, solvedState.sample.target);
         const entries = yield* getCollectedGenerationIdEntries;
         return { state: solvedState, generationIdEntries: entries };
       }).pipe(
         provide(
           mergeAll(
-            solverLayer.pipe(layerProvide(infraLayer)),
+            mergeAll(solverLayer, scorerLayer).pipe(layerProvide(infraLayer)),
             noopProgressLayer,
             noopCheckpointLayer
           )
@@ -245,6 +255,58 @@ describe("dracoSolver production-fusion cache reuse", () => {
       const genCalls = calls.filter((m) => !m.startsWith("judge/"));
       expect(genCalls).toHaveLength(0);
       expect(calls.filter((m) => m === "judge/j2")).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("dracoJudgedScorer", () => {
+  it("judges an answer from a replaced solver", async () => {
+    const calls: string[] = [];
+    const config = productionFusionConfig();
+    const completion = "override answer";
+    const scorerLayer = effect(Scorer)(
+      gen(function* () {
+        const responses = yield* Responses;
+        const artifactStore = yield* ArtifactStoreService;
+        return Scorer.of(
+          dracoJudgedScorer(responses, artifactStore, { config })
+        );
+      })
+    );
+    const dir = await mkdtemp(join(tmpdir(), "draco-override-"));
+    try {
+      const score = await runPromise(
+        gen(function* () {
+          const scorer = yield* Scorer;
+          const state = sample();
+          return yield* scorer(
+            {
+              ...state,
+              output: {
+                completion,
+                message: { role: "assistant", content: completion },
+              },
+              completed: true,
+            },
+            state.sample.target
+          );
+        }).pipe(
+          provide(
+            scorerLayer.pipe(
+              layerProvide(
+                mergeAll(
+                  fixtureResponsesLayer((m) => calls.push(m)),
+                  makeFsArtifactStoreLayer(dir)
+                )
+              )
+            )
+          )
+        )
+      );
+      expect(calls).toEqual(["judge/j1"]);
+      expect(score.trajectory).toMatchObject({ kind: "judge_runs" });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

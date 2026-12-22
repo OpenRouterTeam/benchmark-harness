@@ -34,7 +34,7 @@ Unsupported benchmarks, solver overrides, model lists, endpoint pins, router opt
 
 ## Run a different solver
 
-Trusted callers of `runBenchmarkById` can replace the solver on `mmlu_pro` and `gpqa_diamond` without cloning a benchmark or changing its dataset, scorer or ID. Check `getBenchmark(id)?.makeLayerWithSolver` before scheduling. Other benchmarks reject an override. Omitting it preserves the original solver.
+Trusted callers of `runBenchmarkById` can replace the solver on any benchmark without cloning it or changing its dataset, scorer or ID. LLM judges run in scorers, so a replaced solver is still graded. Omitting it preserves the original solver.
 
 ```ts
 const result = await runBenchmarkById({

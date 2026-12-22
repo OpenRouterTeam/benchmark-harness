@@ -1,5 +1,6 @@
 import { flatMap, provide } from "effect/Effect";
 import {
+  merge as layerMerge,
   mergeAll as layerMergeAll,
   provide as layerProvide,
   succeed as layerSucceed,
@@ -37,6 +38,7 @@ import {
 } from "../harness/progress";
 import type { RunResult, RunConfig } from "../harness/run";
 import { runBenchmark } from "../harness/run";
+import { Solver } from "../harness/solver";
 import type { SolverService } from "../harness/solver";
 import { runHarnessPromise } from "../internal/effect-logger";
 import { definedValues } from "../internal/guards";
@@ -355,11 +357,6 @@ function makeBenchmarkLayer<Config extends BenchmarkRunConfig>(
   if (override === undefined) {
     return benchmark.makeLayer(benchmarkInput);
   }
-  if (benchmark.makeLayerWithSolver === undefined) {
-    return layerFail(
-      new Error(`Benchmark ${benchmark.id} does not support solver overrides`)
-    );
-  }
   if (
     typeof override?.solve !== "function" ||
     typeof override.id !== "string" ||
@@ -369,5 +366,8 @@ function makeBenchmarkLayer<Config extends BenchmarkRunConfig>(
       new Error("Expected a solver function and a stable solver id")
     );
   }
-  return benchmark.makeLayerWithSolver(benchmarkInput, override.solve);
+  return layerMerge(
+    benchmark.makeLayer(benchmarkInput),
+    layerSucceed(Solver, override.solve)
+  );
 }

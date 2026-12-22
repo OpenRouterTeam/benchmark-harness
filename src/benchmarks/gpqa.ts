@@ -203,7 +203,6 @@ export function withoutSampleIds(
 
 export const GPQA_BENCHMARK: Benchmark = defineSingleTurnBenchmark({
   id: "gpqa_diamond",
-  allowSolverOverride: true,
   temperature: GPQA_TEMPERATURE,
   defaultEpochs: GPQA_META.defaultEpochs,
   isConfig: (config): config is GpqaBenchmarkConfig =>

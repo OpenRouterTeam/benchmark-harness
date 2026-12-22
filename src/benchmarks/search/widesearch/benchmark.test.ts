@@ -23,6 +23,7 @@ import { ResponsesError } from "../../../providers/responses-client";
 import type { SearchLaneConfig } from "../core/config";
 import { SearchLaneConfigSchema } from "../core/config";
 import {
+  makeWideSearchScorer,
   makeWideSearchSolver,
   wideSearchPrimaryScore,
   wideSearchRunLevelScores,
@@ -81,24 +82,31 @@ describe("makeWideSearchSolver", () => {
         );
       },
     };
+    const solverOptions = {
+      model: "m",
+      instructions: "research it",
+      lane: lane(),
+      versionOverride: "worker-version",
+      reasoningEffort: "high",
+    } as const;
     const state = await runPromise(
-      makeWideSearchSolver(service, {
-        model: "m",
-        instructions: "research it",
-        lane: lane(),
-        versionOverride: "worker-version",
-        reasoningEffort: "high",
-      })(initialTaskState(SAMPLE)).pipe(
+      makeWideSearchSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
+    );
+    const score = await runPromise(
+      makeWideSearchScorer(service, solverOptions)(state, SAMPLE.target)
     );
     expect(sent).toHaveLength(2);
     expect(options.map((item) => item.versionOverride)).toEqual([
       "worker-version",
       "worker-version",
     ]);
-    expect(state.output?.usage?.totalCost).toBeCloseTo(0.03, 8);
-    const score = await runPromise(wideSearchScorer(state, SAMPLE.target));
+    expect(state.output?.usage?.totalCost).toBeCloseTo(0.02, 8);
+    expect(score.usage?.totalCost).toBeCloseTo(0.01, 8);
     expect(score.value).toBe(ScoreValue.Correct);
     expect(score.trajectory).toMatchObject({ kind: "judge_runs" });
   });
@@ -110,18 +118,24 @@ describe("makeWideSearchSolver", () => {
         return succeed(fixtureResult("", 0.02));
       },
     };
+    const solverOptions = {
+      model: "m",
+      instructions: "research it",
+      lane: lane(),
+      retry: { maxRetries: 0 },
+      reasoningEffort: "high",
+    } as const;
     const state = await runPromise(
-      makeWideSearchSolver(service, {
-        model: "m",
-        instructions: "research it",
-        lane: lane(),
-        retry: { maxRetries: 0 },
-        reasoningEffort: "high",
-      })(initialTaskState(SAMPLE)).pipe(
+      makeWideSearchSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
     );
-    const score = await runPromise(wideSearchScorer(state, SAMPLE.target));
+    const score = await runPromise(
+      makeWideSearchScorer(service, solverOptions)(state, SAMPLE.target)
+    );
     expect(sent).toHaveLength(1);
     expect(state.output?.completion).toBe("");
     expect(score.value).toBe(ScoreValue.Incorrect);
@@ -150,16 +164,23 @@ describe("makeWideSearchSolver", () => {
               );
         }),
     };
-    await runPromise(
-      makeWideSearchSolver(service, {
-        model: "m",
-        instructions: "research it",
-        lane: lane(),
-        retry: { maxRetries: 2, baseDelayMs: 1 },
-        reasoningEffort: "high",
-      })(initialTaskState(SAMPLE)).pipe(
+    const solverOptions = {
+      model: "m",
+      instructions: "research it",
+      lane: lane(),
+      retry: { maxRetries: 2, baseDelayMs: 1 },
+      reasoningEffort: "high",
+    } as const;
+    const state = await runPromise(
+      makeWideSearchSolver(
+        service,
+        solverOptions
+      )(initialTaskState(SAMPLE)).pipe(
         provide(mergeAll(noopProgressLayer, noopCheckpointLayer))
       )
+    );
+    await runPromise(
+      makeWideSearchScorer(service, solverOptions)(state, SAMPLE.target)
     );
     expect(generationCalls).toBe(1);
     expect(judgeCalls).toBe(2);
