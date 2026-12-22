@@ -1,9 +1,9 @@
-import { gen, map, tapError, sync, tryPromise } from "effect/Effect";
+import { gen, map, tapError, tryPromise } from "effect/Effect";
 import type { Layer } from "effect/Layer";
 import { effect, provide } from "effect/Layer";
 
-import type { BenchmarkRouting } from "../client-routing";
-import { routeRequest } from "../client-routing";
+import type { BenchmarkRouting, RoutingResponse } from "../client-routing";
+import { createRoutingSession } from "../client-routing";
 import { ModelError } from "../harness/core";
 import { Model } from "../harness/model";
 import { definedValues } from "../internal/guards";
@@ -16,6 +16,7 @@ import {
   toolDefinitionToResponses,
 } from "./messages-to-responses";
 import { makeResponsesModelLayer, ResponsesModel } from "./responses-model";
+import { routingFeedback } from "./routing-feedback";
 
 export {
   BENCH_HARNESS_APP_REFERRER,
@@ -58,28 +59,37 @@ export function makeOpenRouterModelLayer(
   return effect(Model)(
     gen(function* () {
       const responsesModel = yield* ResponsesModel;
+      const { routing } = config;
+      const session =
+        routing !== undefined ? createRoutingSession(routing) : undefined;
       return Model.of({
         generate: (messages, generateConfig) => {
           const { tools, ...rest } = generateConfig;
-          const send = (model?: string) =>
-            responsesModel.generate(messagesToResponses(messages), {
-              ...rest,
-              ...definedValues({
-                model,
-                tools:
-                  tools !== undefined
-                    ? tools.map(toolDefinitionToResponses)
-                    : undefined,
-              }),
-            });
-          const { routing } = config;
-          if (routing === undefined) {
+          const send = (
+            model?: string,
+            observation?: ReturnType<typeof routingFeedback>
+          ) =>
+            responsesModel.generate(
+              messagesToResponses(messages),
+              {
+                ...rest,
+                ...definedValues({
+                  model,
+                  tools:
+                    tools !== undefined
+                      ? tools.map(toolDefinitionToResponses)
+                      : undefined,
+                }),
+              },
+              observation
+            );
+          if (routing === undefined || session === undefined) {
             return send().pipe(map(responsesTurnToModelOutput));
           }
           return gen(function* () {
             const receipt = yield* tryPromise({
               try: () =>
-                routeRequest(routing, {
+                session.route({
                   requestedModel: config.model,
                   messages,
                   toolNames: tools?.map((tool) => tool.function.name) ?? [],
@@ -89,24 +99,32 @@ export function makeOpenRouterModelLayer(
             const sampleId = yield* getCurrentSampleId;
             const epoch = yield* getCurrentEpoch;
             const base = { ...receipt, sampleId, epoch };
-            const turn = yield* send(receipt.selectedModel).pipe(
-              tapError(() =>
-                sync(() =>
+            const startedAt = performance.now();
+            const observation = routingFeedback();
+            const report = (failed: boolean) =>
+              tryPromise({
+                try: async () => {
+                  const response: RoutingResponse = {
+                    requestedModel: receipt.requestedModel,
+                    selectedModel: receipt.selectedModel,
+                    latencyMs: performance.now() - startedAt,
+                    ...observation.read(),
+                    failed,
+                  };
                   routing.onReceipt({
                     ...base,
-                    failed: true,
-                    servedModel: null,
-                    costUsd: null,
-                  })
-                )
-              )
+                    ...response,
+                    usage: { ...response.usage },
+                  });
+                  await session.onResponse(response);
+                },
+                catch: () =>
+                  new ModelError({ message: "Client routing failed" }),
+              });
+            const turn = yield* send(receipt.selectedModel, observation).pipe(
+              tapError(() => report(true))
             );
-            routing.onReceipt({
-              ...base,
-              failed: false,
-              servedModel: turn.servedModel ?? null,
-              costUsd: turn.usage?.totalCost ?? null,
-            });
+            yield* report(false);
             return responsesTurnToModelOutput(turn);
           });
         },

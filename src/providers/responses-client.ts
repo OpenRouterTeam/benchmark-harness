@@ -115,6 +115,10 @@ export interface ResponsesSendOptions {
   readonly versionOverride?: string;
   readonly extraHeaders?: Readonly<Record<string, string>>;
   readonly extraBody?: Readonly<Record<string, unknown>>;
+  readonly onResponseStatus?: (
+    httpStatus: number | null,
+    responseCacheHit: boolean | null
+  ) => void;
   readonly onResponseIdentifiers?: (identifiers: ModelErrorIdentifiers) => void;
   readonly onStreamEvent?: (event: StreamEvents) => void;
 }
@@ -214,6 +218,11 @@ export function makeResponsesLayer(config: ResponsesConfig): Layer<Responses> {
         cacheStatus =
           response.headers.get(RESPONSE_CACHE_STATUS_HEADER) ?? undefined;
         isCacheHit = cacheStatus === RESPONSE_CACHE_STATUS_HIT;
+        const known = cacheStatus === "MISS" || isCacheHit;
+        options.onResponseStatus?.(
+          response.status || null,
+          known ? isCacheHit : null
+        );
         cacheSourceId =
           response.headers.get(RESPONSE_CACHE_SOURCE_ID_HEADER) ?? undefined;
         options.onResponseIdentifiers?.(identifiers);

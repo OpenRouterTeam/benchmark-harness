@@ -29,7 +29,11 @@ import type { RetryConfig } from "../runtime/retry";
 import { rateLimitRetrySchedule, retrySalted } from "../runtime/retry";
 import type { ModelErrorIdentifiers } from "./request-identifiers";
 import { appendModelErrorIdentifiers } from "./request-identifiers";
-import type { ResponsesResult, ResponsesService } from "./responses-client";
+import type {
+  ResponsesResult,
+  ResponsesService,
+  ResponsesSendOptions,
+} from "./responses-client";
 import {
   extractMessageText,
   makeResponsesLayer,
@@ -97,6 +101,7 @@ export interface ResponsesModelService {
     input: readonly ResponsesInputItem[],
     config: ResponsesGenerateConfig,
     options?: {
+      readonly onResponseStatus?: ResponsesSendOptions["onResponseStatus"];
       readonly onStreamEvent?: (event: Record<string, unknown>) => void;
     }
   ) => Effect<ResponsesTurn, ModelError>;
@@ -131,6 +136,7 @@ export function makeResponsesModelLayer(
               genConfig: generateConfig,
               retry: config.retry,
               onStreamEvent: options?.onStreamEvent,
+              onResponseStatus: options?.onResponseStatus,
               ...definedValues({ models: config.models }),
             },
             responses
@@ -146,6 +152,7 @@ export interface ResponsesGenerateOpts {
   readonly input: readonly ResponsesInputItem[];
   readonly genConfig: ResponsesGenerateConfig;
   readonly retry?: RetryConfig;
+  readonly onResponseStatus?: ResponsesSendOptions["onResponseStatus"];
   readonly onStreamEvent?: (event: Record<string, unknown>) => void;
 }
 
@@ -220,6 +227,7 @@ export function generate(
   let identifiers: ModelErrorIdentifiers = {};
   const requestAttempt = suspend(() => {
     identifiers = {};
+    opts.onResponseStatus?.(null, null);
     const startedAt = performance.now();
     return responses
       .send(body, {
@@ -230,6 +238,7 @@ export function generate(
         ...definedValues({
           extraBody,
         }),
+        onResponseStatus: opts.onResponseStatus,
         onResponseIdentifiers: (responseIdentifiers) => {
           identifiers = { ...identifiers, ...responseIdentifiers };
         },

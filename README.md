@@ -14,21 +14,38 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes. Report security
 Pass a trusted local policy to `runBenchmarkById` for MMLU-Pro or GPQA Diamond. The native solver still constructs the prompt, including GPQA's system message. A decision changes only the model. Provider retries reuse it, and the scorer runs independently.
 
 ```ts
-import { defineRouter } from "@openrouter/bench-harness/client-routing";
+import { definePolicy } from "@openrouter/bench-harness/client-routing";
 
-const policy = defineRouter({
-  id: "length-v1",
-  route: ({ messages }) => ({
-    model: messages.some(m => m.content.length > 1500) ? "openai/gpt-4.1-mini" : "openai/gpt-4.1-nano",
-  }),
+const policy = definePolicy({
+  id: "adaptive-v1",
+  initialState: { failures: 0, warm: false },
+  route({ requestedModel, candidates, messages, state }) {
+    const long = messages.some(m => m.content.length > 1500);
+    const cheap = candidates[1];
+    return { model: cheap && !long && !state.failures && !state.warm ? cheap : requestedModel };
+  },
+  onResponse({ response, state }) {
+    const warm = response.selectedModel === "openai/gpt-4.1-mini" &&
+      response.responseCacheHit === false && (response.usage.cachedTokens ?? 0) > 0;
+    return { failures: response.failed ? state.failures + 1 : 0, warm };
+  },
 });
+
 const result = await runBenchmarkById({
   ...run,
   routing: { policy, candidates: ["openai/gpt-4.1-mini", "openai/gpt-4.1-nano"], onReceipt: record },
 });
 ```
 
-Include the configured model in the candidate list. Provide a stable policy ID covering code and settings, a fresh session per run, and a synchronous receipt sink. The local store records `routerId` in the filename and benchmark config. Receipts distinguish the selected model from the response model and include sample and epoch for joining scores. Missing response cost is null. The policy receives detached text messages, tool names, requested model and candidates. Keep it stateless across concurrent samples. It runs as trusted host code, with no sandbox or auxiliary inference budget. Do not accept code from job JSON.
+Include the configured model in the candidates. The policy gets detached messages, tool names, requested model and candidates. Use a stable ID for each version of the policy and its settings. The local store records `routerId` in the filename and benchmark config.
+
+- Set `initialState` to opt into trial memory. Return `{ model, state }` to replace it, or omit `state` to keep it. Only the returned state commits. It must be JSON of at most 65,536 UTF-8 bytes. Existing stateless `defineRouter` policies still work.
+- `onResponse` returns the next state once per generation after streaming and retries. It sees the requested, selected and served models, cost in USD, input/output/total tokens, elapsed milliseconds and failure status. Missing measurements are null. The synchronous receipt sink also gets sample and epoch for joining scores.
+- A trial serializes state changes while inference can overlap. Responses update the latest state in completion order. A fresh run starts over. For direct calls use `createRoutingSession` and pass each result to `session.onResponse`. The one-shot `routeRequest` helper starts fresh on every call.
+
+`usage.cachedTokens` and `usage.cacheWriteTokens` describe prompt reuse and writes. `usage.reasoningTokens` is a breakdown of output tokens. A zero is a reported zero. Missing fields stay `null`, even when the SDK needs defaults to decode a response. `responseCacheHit` describes a whole-response replay, based exclusively on an explicit OpenRouter HIT or MISS header. `httpStatus` is the last attempt’s upstream HTTP status or `null` if no response arrived. Latency includes retries. Costs and token counts describe the final attempt.
+
+Callbacks run as trusted host code with no sandbox or auxiliary inference budget. Never load code from job JSON.
 
 Unsupported benchmarks, solver overrides, model lists, endpoint pins, router options and extra bodies are rejected. A denied decision or policy error stops the run before sending that request.
 
