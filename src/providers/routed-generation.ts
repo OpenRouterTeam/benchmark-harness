@@ -14,7 +14,6 @@ import { routingFeedback } from "./routing-feedback";
 
 export type RoutingObservation = ReturnType<typeof routingFeedback>;
 
-// One session per solver layer. The native transport owns its entire retry loop.
 export function makeGenerationRouter(routing: BenchmarkRouting | undefined) {
   const session = routing && createRoutingSession(routing);
   return function generate<A, E>(

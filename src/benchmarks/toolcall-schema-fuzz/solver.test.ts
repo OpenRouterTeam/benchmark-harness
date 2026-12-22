@@ -97,8 +97,9 @@ describe("toolCallSchemaFuzzSolver", () => {
       policy: {
         id: "fuzz",
         route({ toolNames }) {
+          assert(ENTRY);
           expect(toolNames).toEqual(
-            ENTRY?.tools.map((tool) => tool.function.name)
+            ENTRY.tools.map((tool) => tool.function.name)
           );
           return { model: "other" };
         },

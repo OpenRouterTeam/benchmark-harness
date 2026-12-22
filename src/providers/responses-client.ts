@@ -55,7 +55,7 @@ import {
   RESPONSE_CACHE_SALT_HEADER,
   RESPONSE_CACHE_SOURCE_ID_HEADER,
   RESPONSE_CACHE_STATUS_HEADER,
-  RESPONSE_CACHE_STATUS_HIT,
+  responseCacheHit,
   RESPONSE_CACHE_TTL_HEADER,
   RESPONSE_CACHE_TTL_SECONDS,
 } from "../runtime/response-cache";
@@ -217,12 +217,9 @@ export function makeResponsesLayer(config: ResponsesConfig): Layer<Responses> {
         identifiers = modelErrorIdentifiersFromFetchHeaders(response.headers);
         cacheStatus =
           response.headers.get(RESPONSE_CACHE_STATUS_HEADER) ?? undefined;
-        isCacheHit = cacheStatus === RESPONSE_CACHE_STATUS_HIT;
-        const known = cacheStatus === "MISS" || isCacheHit;
-        options.onResponseStatus?.(
-          response.status || null,
-          known ? isCacheHit : null
-        );
+        const hit = responseCacheHit(cacheStatus);
+        isCacheHit = hit === true;
+        options.onResponseStatus?.(response.status || null, hit);
         cacheSourceId =
           response.headers.get(RESPONSE_CACHE_SOURCE_ID_HEADER) ?? undefined;
         options.onResponseIdentifiers?.(identifiers);

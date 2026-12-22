@@ -15,6 +15,11 @@ export const RESPONSE_CACHE_STATUS_HEADER = "x-openrouter-cache-status";
 
 export const RESPONSE_CACHE_STATUS_HIT = "HIT";
 
+export function responseCacheHit(status: string | undefined): boolean | null {
+  const hit = status === RESPONSE_CACHE_STATUS_HIT;
+  return hit || status === "MISS" ? hit : null;
+}
+
 export const RESPONSE_CACHE_SOURCE_ID_HEADER = "x-openrouter-cache-source-id";
 
 export const RESPONSE_CACHE_SALT_HEADER = "x-openrouter-cache-salt";

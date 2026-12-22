@@ -36,7 +36,9 @@ export function routingFeedback() {
     failed: () =>
       observation.httpStatus !== null && observation.httpStatus >= 400,
     onChatCompletion(body: unknown) {
-      if (!isRecord(body)) return;
+      if (!isRecord(body)) {
+        return;
+      }
       const usage = body["usage"];
       const raw = isRecord(usage) ? usage : {};
       this.onStreamEvent({

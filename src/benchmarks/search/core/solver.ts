@@ -210,7 +210,9 @@ export function searchSolver(
                   progress?.(event);
                   if (observation) {
                     const raw = unwrapStreamEvent(event);
-                    if (isRecord(raw)) observation.onStreamEvent(raw);
+                    if (isRecord(raw)) {
+                      observation.onStreamEvent(raw);
+                    }
                   }
                 },
               };

@@ -39,7 +39,7 @@ import {
 } from "../../providers/router-plugin";
 import {
   RESPONSE_CACHE_STATUS_HEADER,
-  RESPONSE_CACHE_STATUS_HIT,
+  responseCacheHit,
 } from "../../runtime/response-cache";
 import type { RetryConfig } from "../../runtime/retry";
 import { rateLimitRetrySchedule, retrySalted } from "../../runtime/retry";
@@ -239,11 +239,7 @@ function requestCompletion(
           const status = response.headers[RESPONSE_CACHE_STATUS_HEADER];
           observation.onResponseStatus(
             response.status,
-            status === RESPONSE_CACHE_STATUS_HIT
-              ? true
-              : status === "MISS"
-                ? false
-                : null
+            responseCacheHit(status)
           );
         }
         if (response.status >= 200 && response.status < 300) {

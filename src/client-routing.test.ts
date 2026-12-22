@@ -78,6 +78,19 @@ describe("client routing", () => {
       assertFailure(result);
       expect(result.failure).toContain("conflicts");
     }
+    const decisions = await runBenchmarkById({
+      ...run,
+      benchmarkId: "profbench_judge",
+      benchmarkConfig: {
+        ...run.benchmarkConfig,
+        benchmarkId: "profbench_judge",
+        solver: "decisions",
+        includePrompt: false,
+        graderPrompt: "verified",
+      },
+    });
+    assertFailure(decisions);
+    expect(decisions.failure).toContain("does not support");
     const unsupported = await runBenchmarkById({
       ...run,
       benchmarkId: "unsupported",
