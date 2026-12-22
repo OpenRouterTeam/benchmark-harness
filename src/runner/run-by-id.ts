@@ -21,6 +21,8 @@ import type {
   BenchmarkMetadata,
   BenchmarkRunInput,
 } from "../benchmarks/types";
+import type { BenchmarkRouting } from "../client-routing";
+import { validateRouting } from "../client-routing";
 import { datasetCacheWriteFailures } from "../datasets/cache-store";
 import { Dataset } from "../harness/dataset";
 import type {
@@ -52,6 +54,7 @@ import type { RetryConfig } from "../runtime/retry";
 import { filterTraceHeaders } from "./trace-headers";
 
 export interface RunBenchmarkInput {
+  readonly routing?: BenchmarkRouting;
   readonly benchmarkId: string;
   readonly solverOverride?: {
     readonly id: string;
@@ -79,6 +82,7 @@ export interface RunBenchmarkInput {
 }
 
 export interface RunBenchmarkOutput {
+  readonly routerId?: string;
   readonly result: RunResult;
   readonly resultsPath: string | null;
   readonly solverId?: string;
@@ -92,7 +96,10 @@ export function runBenchmarkById(
     return Promise.resolve(Result.fail(benchmarkResult.failure));
   }
   const { benchmark, benchmarkLayer } = benchmarkResult.success;
-  const identity = definedValues({ solverId: input.solverOverride?.id });
+  const identity = definedValues({
+    solverId: input.solverOverride?.id,
+    routerId: input.routing?.policy.id,
+  });
   const progressLayer = layerSucceed(
     ProgressReporter,
     input.progressReporter ?? NOOP_PROGRESS_REPORTER
@@ -252,6 +259,39 @@ function resolveRunBenchmark(input: RunBenchmarkInput): Result.Result<
   },
   string
 > {
+  if (input.routing !== undefined) {
+    const config = input.benchmarkConfig;
+    if (
+      input.injectedBenchmark !== undefined ||
+      input.benchmarkId !== config.benchmarkId ||
+      (config.benchmarkId !== "mmlu_pro" &&
+        config.benchmarkId !== "gpqa_diamond")
+    ) {
+      return Result.fail("Benchmark does not support client routing");
+    }
+    if (
+      input.solverOverride !== undefined ||
+      config.models !== undefined ||
+      config.endpointId !== undefined ||
+      config.extraBody !== undefined ||
+      config.costTier !== undefined ||
+      config.costQualityTradeoff !== undefined ||
+      config.pinModel !== undefined ||
+      config.switchyardAlgorithm !== undefined
+    ) {
+      return Result.fail(
+        "Client routing conflicts with solver or routing overrides"
+      );
+    }
+    try {
+      validateRouting(input.routing, config.model);
+      if (typeof input.routing.onReceipt !== "function") {
+        return Result.fail("Expected a routing receipt handler");
+      }
+    } catch {
+      return Result.fail("Invalid client routing configuration");
+    }
+  }
   if (isKeplerBenchmarkConfig(input.benchmarkConfig)) {
     if (input.injectedBenchmark !== undefined) {
       return Result.fail(
@@ -302,6 +342,7 @@ function makeBenchmarkLayer<Config extends BenchmarkRunConfig>(
     benchmarkConfig,
     ...definedValues({
       apiKey: input.apiKey,
+      routing: input.routing,
       baseUrl: input.baseUrl,
       traceHeaders,
       sessionId: input.sessionId,

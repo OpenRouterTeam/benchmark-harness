@@ -13,6 +13,7 @@
     "./benchmarks/search/provenance": "./src/benchmarks/search/provenance.ts",
     "./benchmarks/scorers/integrity": "./src/benchmarks/scorers/integrity/integrity-spec.ts",
     "./core": "./src/harness/core.ts",
+    "./client-routing": "./src/client-routing.ts",
     "./constants": "./src/harness/constants.ts",
     "./dataset": "./src/harness/dataset.ts",
     "./datasets/huggingface": "./src/datasets/huggingface.ts",

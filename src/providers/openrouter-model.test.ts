@@ -144,7 +144,8 @@ describe("openrouter-model", () => {
     expect(exit.value.rawResponse).toBeUndefined();
   });
 
-  it("sends trace headers on the OpenRouter request and never overrides auth", async () => {
+  it("routes the model while preserving trace headers and auth", async () => {
+    const receipts: unknown[] = [];
     const stream = await readFile(
       new URL(
         "../../test/fixtures/advisor-responses-stream.sse",
@@ -180,6 +181,11 @@ describe("openrouter-model", () => {
             model: "openai/gpt-5",
             apiKey: "sk-test",
             baseUrl: "https://example.test",
+            routing: {
+              candidates: ["openai/gpt-5", "test/selected"],
+              policy: { id: "test", route: () => ({ model: "test/selected" }) },
+              onReceipt: (receipt) => receipts.push(receipt),
+            },
             traceHeaders: {
               traceparent,
               "x-benchmark-trace": "test-trace-key",
@@ -194,5 +200,17 @@ describe("openrouter-model", () => {
     expect(request?.headers.get("traceparent")).toBe(traceparent);
     expect(request?.headers.get("x-benchmark-trace")).toBe("test-trace-key");
     expect(request?.headers.get("authorization")).toBe("Bearer sk-test");
+    expect(await request?.json()).toMatchObject({
+      model: "test/selected",
+      temperature: 0,
+    });
+    expect(receipts).toMatchObject([
+      {
+        policyId: "test",
+        selectedModel: "test/selected",
+        servedModel: "openrouter/auto",
+        failed: false,
+      },
+    ]);
   });
 });

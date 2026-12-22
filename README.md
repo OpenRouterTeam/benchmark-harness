@@ -9,6 +9,29 @@ OPENROUTER_API_KEY=... bun run bench -- --benchmark gpqa_diamond --model openai/
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
+## Choose a model per request
+
+Pass a trusted local policy to `runBenchmarkById` for MMLU-Pro or GPQA Diamond. The native solver still constructs the prompt, including GPQA's system message. A decision changes only the model. Provider retries reuse it, and the scorer runs independently.
+
+```ts
+import { defineRouter } from "@openrouter/bench-harness/client-routing";
+
+const policy = defineRouter({
+  id: "length-v1",
+  route: ({ messages }) => ({
+    model: messages.some(m => m.content.length > 1500) ? "openai/gpt-4.1-mini" : "openai/gpt-4.1-nano",
+  }),
+});
+const result = await runBenchmarkById({
+  ...run,
+  routing: { policy, candidates: ["openai/gpt-4.1-mini", "openai/gpt-4.1-nano"], onReceipt: record },
+});
+```
+
+Include the configured model in the candidate list. Provide a stable policy ID covering code and settings, a fresh session per run, and a synchronous receipt sink. The local store records `routerId` in the filename and benchmark config. Receipts distinguish the selected model from the response model and include sample and epoch for joining scores. Missing response cost is null. The policy receives detached text messages, tool names, requested model and candidates. Keep it stateless across concurrent samples. It runs as trusted host code, with no sandbox or auxiliary inference budget. Do not accept code from job JSON.
+
+Unsupported benchmarks, solver overrides, model lists, endpoint pins, router options and extra bodies are rejected. A denied decision or policy error stops the run before sending that request.
+
 ## Run a different solver
 
 Trusted callers of `runBenchmarkById` can replace the solver on `mmlu_pro` and `gpqa_diamond` without cloning a benchmark or changing its dataset, scorer or ID. Check `getBenchmark(id)?.makeLayerWithSolver` before scheduling. Other benchmarks reject an override. Omitting it preserves the original solver.

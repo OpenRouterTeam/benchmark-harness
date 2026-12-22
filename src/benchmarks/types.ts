@@ -1,6 +1,7 @@
 import type { HttpClient } from "effect/http";
 import type { Layer } from "effect/Layer";
 
+import type { BenchmarkRouting } from "../client-routing";
 import type { Dataset } from "../harness/dataset";
 import type { Model } from "../harness/model";
 import type { RunResult } from "../harness/run";
@@ -17,6 +18,7 @@ export interface BenchmarkRunInput<
   Config extends BenchmarkRunConfig = KeplerBenchmarkRunConfig,
 > {
   readonly apiKey: string;
+  readonly routing?: BenchmarkRouting;
   readonly baseUrl?: string;
   readonly benchmarkConfig: Config;
   readonly sessionId: string;

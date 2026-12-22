@@ -70,6 +70,7 @@ export interface ResponsesGenerateConfig extends Omit<GenerateConfig, "tools"> {
 }
 
 export interface ResponsesTurn {
+  readonly servedModel?: string;
   readonly outputItems: Record<string, unknown>[];
   readonly functionCalls: readonly {
     readonly callId: string;
@@ -336,6 +337,7 @@ function toResponsesTurn(
     ];
   });
   return definedValues({
+    servedModel: result.model ?? undefined,
     outputItems,
     functionCalls,
     text: extractMessageText(outputItems),
