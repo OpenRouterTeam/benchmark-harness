@@ -1,10 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  createRoutingSession,
-  definePolicy,
-  routeRequest,
-} from "./client-routing";
+import { createRoutingSession, definePolicy } from "./client-routing";
 import { assertFailure } from "./internal/testing";
 import { runBenchmarkById } from "./runner/run-by-id";
 
@@ -38,9 +34,9 @@ describe("client routing", () => {
           return decision;
         },
       });
-      await expect(routeRequest({ policy, candidates }, input)).rejects.toThrow(
-        error
-      );
+      await expect(
+        createRoutingSession({ policy, candidates }).route(input)
+      ).rejects.toThrow(error);
       expect(candidates[0]).toBe("test/base");
     }
   });

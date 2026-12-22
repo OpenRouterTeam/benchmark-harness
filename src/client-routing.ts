@@ -299,10 +299,3 @@ export function createRoutingSession(routing: ClientRouting): RoutingSession {
       }),
   };
 }
-
-export async function routeRequest(
-  routing: ClientRouting,
-  input: Omit<RoutingRequest, "candidates" | "state">
-): Promise<RoutingReceipt> {
-  return createRoutingSession(routing).route(input);
-}
