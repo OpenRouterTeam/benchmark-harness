@@ -106,9 +106,13 @@ export function buildHaystack(opts: {
     NEEDLE_DEPTHS.length * 2,
     Math.floor(opts.targetTokens / opts.tokensPerRecord)
   );
-  const codes = SECTORS.map(
-    () => `${pick(rng, CODE_WORDS)}-${int(rng, 1000, 9999)}`
-  );
+  const codes: string[] = [];
+  while (codes.length < SECTORS.length) {
+    const code = `${pick(rng, CODE_WORDS)}-${int(rng, 1000, 9999)}`;
+    if (!codes.includes(code)) {
+      codes.push(code);
+    }
+  }
   const needleAt = new Map(
     NEEDLE_DEPTHS.map((depth, i) => [
       Math.min(records - 1, Math.floor(records * depth)),
