@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
-import { buildBenchmarkConfig, parseArgs, resolveSessionId } from ".";
+import {
+  buildBenchmarkConfig,
+  checkFederatedBaseUrl,
+  parseArgs,
+  resolveSessionId,
+} from ".";
 describe("bench-harness CLI", () => {
   it("defaults --reasoning-effort to high", () => {
     expect(parseArgs([]).reasoningEffort).toBe("high");
@@ -239,5 +244,20 @@ describe("resolveSessionId", () => {
     expect(() => withWorkflowId("trial\u007F", resolveSessionId)).toThrow(
       "control character"
     );
+  });
+
+  it("sends workload identity tokens only to the production origin", () => {
+    const provider = () => Promise.resolve("token");
+    expect(() => checkFederatedBaseUrl(provider, null)).not.toThrow();
+    expect(() =>
+      checkFederatedBaseUrl(provider, "https://openrouter.ai/api/v1")
+    ).not.toThrow();
+    expect(() =>
+      checkFederatedBaseUrl(provider, "https://preview.example.com/api/v1")
+    ).toThrow("OPENROUTER_FEDERATION_POLICY_ID");
+    expect(() => checkFederatedBaseUrl(provider, "not a url")).toThrow();
+    expect(() =>
+      checkFederatedBaseUrl("static-key", "https://preview.example.com/api/v1")
+    ).not.toThrow();
   });
 });
