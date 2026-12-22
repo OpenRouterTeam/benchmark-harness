@@ -1,10 +1,21 @@
 import { millis } from "effect/Duration";
 import type { Effect } from "effect/Effect";
-import { catchTag, fail, flatMap, gen, mapError, timeout } from "effect/Effect";
+import {
+  catchTag,
+  fail,
+  flatMap,
+  gen,
+  map,
+  mapError,
+  succeed,
+  suspend,
+  timeout,
+} from "effect/Effect";
 import type { HttpClient, HttpClientError } from "effect/http";
 import { HttpClientRequest } from "effect/http";
 import * as Result from "effect/Result";
 
+import type { BenchmarkRouting } from "../../client-routing";
 import { parseRetryAfterMs } from "../../datasets/cached-file";
 import type {
   CostTier,
@@ -21,10 +32,16 @@ import {
   BENCH_HARNESS_APP_REFERRER,
   BENCH_HARNESS_APP_TITLE,
 } from "../../providers/app-identity";
+import type { RoutingObservation } from "../../providers/routed-generation";
+import { makeGenerationRouter } from "../../providers/routed-generation";
 import {
   buildRouterPlugin,
   withRouterPlugin,
 } from "../../providers/router-plugin";
+import {
+  RESPONSE_CACHE_STATUS_HEADER,
+  responseCacheHit,
+} from "../../runtime/response-cache";
 import type { RetryConfig } from "../../runtime/retry";
 import { rateLimitRetrySchedule, retrySalted } from "../../runtime/retry";
 import { TOOLCALL_SCHEMA_FUZZ_META } from "../benchmark-meta";
@@ -116,9 +133,15 @@ const CompletionResponseSchema = z.object({
     })
     .nullish(),
 });
-type CompletionUsage = NonNullable<
-  z.infer<typeof CompletionResponseSchema>["usage"]
->;
+type CompletionResponse = z.infer<typeof CompletionResponseSchema>;
+type CompletionUsage = NonNullable<CompletionResponse["usage"]>;
+type ParsedCompletionResult =
+  | Extract<CompletionResult, { readonly kind: "rejected" }>
+  | {
+      readonly kind: "completed";
+      readonly choice: CompletionResponse["choices"][number];
+      readonly usage: CompletionUsage | undefined;
+    };
 
 export function buildRequestBody(
   request: Readonly<Record<string, unknown>>,
@@ -189,8 +212,10 @@ function withTimeout<A, E>(
 function requestCompletion(
   client: HttpClient.HttpClient,
   options: ToolCallSchemaFuzzSolverOptions,
-  requestBody: Readonly<Record<string, unknown>>
+  requestBody: Readonly<Record<string, unknown>>,
+  observation?: RoutingObservation
 ): Effect<CompletionResult, ModelError | SolverError> {
+  observation?.onResponseStatus(null, null);
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   const request = HttpClientRequest.post(`${baseUrl}/chat/completions`).pipe(
     HttpClientRequest.setHeaders({
@@ -217,8 +242,16 @@ function requestCompletion(
     ),
     flatMap((response) =>
       gen(function* () {
+        if (observation) {
+          const status = response.headers[RESPONSE_CACHE_STATUS_HEADER];
+          observation.onResponseStatus(
+            response.status,
+            responseCacheHit(status)
+          );
+        }
         if (response.status >= 200 && response.status < 300) {
           const body: unknown = yield* response.json.pipe(mapError(readError));
+          observation?.onChatCompletion(body);
           return { kind: "completed", body } as const;
         }
         const text = yield* response.text.pipe(mapError(readError));
@@ -251,16 +284,49 @@ function requestCompletion(
     : completion;
 }
 
+function parseCompletion(
+  result: CompletionResult
+): Effect<ParsedCompletionResult, SolverError> {
+  if (result.kind === "rejected") {
+    return succeed(result);
+  }
+  const parsed = parseSchema(CompletionResponseSchema, result.body);
+  if (Result.isFailure(parsed)) {
+    return fail(
+      new SolverError({
+        message: `OpenRouter response parse error: ${parsed.failure.message}`,
+      })
+    );
+  }
+  const { choices, usage } = parsed.success;
+  const choice = choices[0];
+  if (choice === undefined) {
+    return fail(
+      new SolverError({
+        message: "OpenRouter response did not include a choice",
+      })
+    );
+  }
+  return succeed({
+    kind: "completed",
+    choice,
+    usage: usage ?? undefined,
+  });
+}
+
 export function toolCallSchemaFuzzSolver(
   client: HttpClient.HttpClient,
   {
     options,
     cases,
+    routing,
   }: {
+    readonly routing?: BenchmarkRouting;
     readonly options: ToolCallSchemaFuzzSolverOptions;
     readonly cases: CaseLookup;
   }
 ): SolverService {
+  const generate = makeGenerationRouter(routing);
   return (state: TaskState) =>
     gen(function* () {
       const entry = cases.get(state.sample.id);
@@ -269,17 +335,34 @@ export function toolCallSchemaFuzzSolver(
           message: `No toolcall_schema_fuzz case for sample ${state.sample.id}`,
         });
       }
-      const requestBody = buildRequestBody(
+      const { requestBody, result } = yield* generate(
         {
-          ...requestOf(entry, TOOLCALL_SCHEMA_FUZZ_SYSTEM_MESSAGE),
-          temperature: TOOLCALL_SCHEMA_FUZZ_META.temperature,
-          reasoning_effort: options.reasoningEffort,
+          requestedModel: options.model,
+          messages: [
+            { role: "system", content: TOOLCALL_SCHEMA_FUZZ_SYSTEM_MESSAGE },
+            ...entry.messages,
+          ],
+          toolNames: entry.tools.map((tool) => tool.function.name),
         },
-        options
-      );
-      const result = yield* retrySalted(
-        requestCompletion(client, options, requestBody),
-        rateLimitRetrySchedule(options.retry)
+        (model, observation) => {
+          const requestBody = buildRequestBody(
+            {
+              ...requestOf(entry, TOOLCALL_SCHEMA_FUZZ_SYSTEM_MESSAGE),
+              temperature: TOOLCALL_SCHEMA_FUZZ_META.temperature,
+              reasoning_effort: options.reasoningEffort,
+            },
+            { ...options, model }
+          );
+          return retrySalted(
+            suspend(() =>
+              requestCompletion(client, options, requestBody, observation)
+            ),
+            rateLimitRetrySchedule(options.retry)
+          ).pipe(
+            flatMap(parseCompletion),
+            map((result) => ({ requestBody, result }))
+          );
+        }
       );
       if (result.kind === "rejected") {
         const output: ModelOutput = {
@@ -291,19 +374,7 @@ export function toolCallSchemaFuzzSolver(
         };
         return { ...state, requestBody, output, completed: true };
       }
-      const parsed = parseSchema(CompletionResponseSchema, result.body);
-      if (Result.isFailure(parsed)) {
-        return yield* new SolverError({
-          message: `OpenRouter response parse error: ${parsed.failure.message}`,
-        });
-      }
-      const choice = parsed.success.choices[0];
-      if (choice === undefined) {
-        return yield* new SolverError({
-          message: "OpenRouter response did not include a choice",
-        });
-      }
-      const usage = parsed.success.usage ?? undefined;
+      const { choice, usage } = result;
       const completion = choice.message.content ?? "";
       const output: ModelOutput = {
         completion,

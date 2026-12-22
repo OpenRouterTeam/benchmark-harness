@@ -100,6 +100,7 @@ export function defineSingleTurnBenchmark<
       makeOpenRouterModelLayer(
         definedValues({
           model: benchmarkConfig.model,
+          routing: input.routing,
           models: benchmarkConfig.models,
           apiKey: input.apiKey,
           baseUrl: input.baseUrl,

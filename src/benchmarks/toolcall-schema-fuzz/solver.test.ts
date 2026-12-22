@@ -7,6 +7,10 @@ import { isFailure, isSuccess } from "effect/Exit";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { mergeAll, succeed as layerSucceed } from "effect/Layer";
 
+import type {
+  BenchmarkRouting,
+  BenchmarkRoutingReceipt,
+} from "../../client-routing";
 import { initialTaskState, ModelError } from "../../harness/core";
 import {
   CheckpointStore,
@@ -42,13 +46,14 @@ function completion(finishReason: "stop" | "length"): Response {
   });
 }
 
-function solve(httpResponse: Response) {
+function solve(httpResponse: Response, routing?: BenchmarkRouting) {
   const entry = ENTRY;
   assert(entry !== undefined);
   const client = HttpClient.make((request) =>
     succeed(HttpClientResponse.fromWeb(request, httpResponse.clone()))
   );
   const solver = toolCallSchemaFuzzSolver(client, {
+    ...(routing && { routing }),
     options: {
       model: "test-model",
       apiKey: "test-key",
@@ -85,6 +90,65 @@ const UPSTREAM_REJECTION = JSON.stringify({
 });
 
 describe("toolCallSchemaFuzzSolver", () => {
+  it("routes chat requests and attributes prompt reuse and rejection to the selected model", async () => {
+    const receipts: BenchmarkRoutingReceipt[] = [];
+    const routing: BenchmarkRouting = {
+      candidates: ["test-model", "other"],
+      policy: {
+        id: "fuzz",
+        route({ toolNames }) {
+          assert(ENTRY);
+          expect(toolNames).toEqual(
+            ENTRY.tools.map((tool) => tool.function.name)
+          );
+          return { model: "other" };
+        },
+      },
+      onReceipt: (receipt) => receipts.push(receipt),
+    };
+    const exit = await solve(
+      Response.json(
+        {
+          model: "served",
+          choices: [{ message: { content: "ok" } }],
+          usage: {
+            prompt_tokens: 8,
+            completion_tokens: 2,
+            total_tokens: 10,
+            prompt_tokens_details: { cached_tokens: 4, cache_write_tokens: 0 },
+          },
+        },
+        { headers: { "x-openrouter-cache-status": "MISS" } }
+      ),
+      routing
+    );
+    assert(isSuccess(exit));
+    expect(exit.value.requestBody?.["model"]).toBe("other");
+    const rejected = await solve(
+      new Response(UPSTREAM_REJECTION, { status: 422 }),
+      routing
+    );
+    assert(isSuccess(rejected));
+    const withoutChoice = await solve(Response.json({ choices: [] }), routing);
+    assert(isFailure(withoutChoice));
+    expect(receipts).toHaveLength(3);
+    expect(receipts[2]).toMatchObject({ httpStatus: 200, failed: true });
+    expect(receipts[0]).toMatchObject({
+      selectedModel: "other",
+      servedModel: "served",
+      httpStatus: 200,
+      responseCacheHit: false,
+      failed: false,
+      usage: { cachedTokens: 4, cacheWriteTokens: 0, reasoningTokens: null },
+    });
+    expect(receipts[1]).toMatchObject({
+      selectedModel: "other",
+      httpStatus: 422,
+      failed: true,
+      servedModel: null,
+    });
+  });
+
   it("records a completed response", async () => {
     const exit = await solve(completion("stop"));
     expect(isFailure(exit)).toBe(false);

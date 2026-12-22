@@ -2,6 +2,7 @@ import { gen, map } from "effect/Effect";
 import type { Layer } from "effect/Layer";
 import { effect, provide } from "effect/Layer";
 
+import type { BenchmarkRouting } from "../client-routing";
 import { Model } from "../harness/model";
 import { definedValues } from "../internal/guards";
 import type { RetryConfig } from "../runtime/retry";
@@ -11,6 +12,7 @@ import {
   toolDefinitionToResponses,
 } from "./messages-to-responses";
 import { makeResponsesModelLayer, ResponsesModel } from "./responses-model";
+import { makeGenerationRouter } from "./routed-generation";
 
 export {
   BENCH_HARNESS_APP_REFERRER,
@@ -18,6 +20,7 @@ export {
 } from "./app-identity";
 
 export interface OpenRouterModelConfig {
+  readonly routing?: BenchmarkRouting;
   readonly model: string;
   readonly models?: readonly string[];
   readonly apiKey: string;
@@ -52,20 +55,29 @@ export function makeOpenRouterModelLayer(
   return effect(Model)(
     gen(function* () {
       const responsesModel = yield* ResponsesModel;
+      const generate = makeGenerationRouter(config.routing);
       return Model.of({
         generate: (messages, generateConfig) => {
           const { tools, ...rest } = generateConfig;
-          return responsesModel
-            .generate(messagesToResponses(messages), {
-              ...rest,
-              ...definedValues({
-                tools:
-                  tools !== undefined
-                    ? tools.map(toolDefinitionToResponses)
-                    : undefined,
-              }),
-            })
-            .pipe(map(responsesTurnToModelOutput));
+          return generate(
+            {
+              requestedModel: config.model,
+              messages,
+              toolNames: tools?.map((tool) => tool.function.name) ?? [],
+            },
+            (model, observation) =>
+              responsesModel.generate(
+                messagesToResponses(messages),
+                {
+                  ...rest,
+                  ...definedValues({
+                    model: observation ? model : undefined,
+                    tools: tools?.map(toolDefinitionToResponses),
+                  }),
+                },
+                observation
+              )
+          ).pipe(map(responsesTurnToModelOutput));
         },
       });
     })

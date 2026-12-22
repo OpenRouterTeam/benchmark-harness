@@ -117,7 +117,12 @@ export function makeSearchBenchmarkLayer(
   const solverLayer = effect(Solver)(
     gen(function* () {
       const responses = yield* Responses;
-      return Solver.of(definition.makeSolver(responses, options));
+      return Solver.of(
+        definition.makeSolver(responses, {
+          ...options,
+          ...definedValues({ routing: input.routing }),
+        })
+      );
     })
   );
   const scorerLayer = effect(Scorer)(

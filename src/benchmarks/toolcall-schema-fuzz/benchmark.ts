@@ -64,6 +64,7 @@ function makeLayer(
       return Solver.of(
         toolCallSchemaFuzzSolver(client, {
           cases: lookup,
+          ...definedValues({ routing: input.routing }),
           options: {
             model: config.model,
             apiKey: input.apiKey,

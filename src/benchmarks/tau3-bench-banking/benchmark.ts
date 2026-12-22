@@ -70,6 +70,7 @@ function makeBankingLayer(
     input.modelLayer ??
     makeOpenRouterModelLayer(
       definedValues({
+        routing: input.routing,
         model: config.model,
         models: config.models,
         apiKey: input.apiKey,
