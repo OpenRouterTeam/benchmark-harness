@@ -12,6 +12,7 @@ import { parseSchema, z } from "../../../internal/zod";
 import type { JudgeConfig } from "../../../judge/judge";
 import { judgeCall } from "../../../judge/judge";
 import type { ResponsesService } from "../../../providers/responses-client";
+import { withAuxiliaryUsage } from "../../../runtime/generation-ids";
 import { DSQA_META } from "../../benchmark-meta";
 import type { Benchmark, BenchmarkPrimaryScore } from "../../types";
 import { makeSearchBenchmarkLayer } from "../core/benchmark";
@@ -136,15 +137,17 @@ function judgeStage(
           new SolverError({ message: "DSQA sample is missing prompt_type" })
         );
       }
-      const judged = yield* judgeCall(
-        responses,
-        judgeConfig,
-        dsqaJudgeSpec({
-          question: state.sample.input,
-          promptType,
-          correctAnswer: state.sample.target.text,
-          response: answer,
-        })
+      const judged = yield* withAuxiliaryUsage(
+        judgeCall(
+          responses,
+          judgeConfig,
+          dsqaJudgeSpec({
+            question: state.sample.input,
+            promptType,
+            correctAnswer: state.sample.target.text,
+            response: answer,
+          })
+        )
       );
       return definedValues({
         metadata: {

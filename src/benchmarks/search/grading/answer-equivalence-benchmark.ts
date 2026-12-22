@@ -18,6 +18,7 @@ import { parseSchema } from "../../../internal/zod";
 import type { JudgeConfig } from "../../../judge/judge";
 import { judgeCall } from "../../../judge/judge";
 import type { ResponsesService } from "../../../providers/responses-client";
+import { withAuxiliaryUsage } from "../../../runtime/generation-ids";
 import type { SearchSolverOptions } from "../core/solver";
 import type { AnswerEquivalenceVerdict } from "./answer-equivalence";
 import {
@@ -88,14 +89,16 @@ function judgeStage(
       if (answer === "") {
         return undefined;
       }
-      const judged = yield* judgeCall(
-        responses,
-        judgeConfig,
-        answerEquivalenceJudgeSpec({
-          question: state.sample.input,
-          response: answer,
-          correctAnswer: state.sample.target.text,
-        })
+      const judged = yield* withAuxiliaryUsage(
+        judgeCall(
+          responses,
+          judgeConfig,
+          answerEquivalenceJudgeSpec({
+            question: state.sample.input,
+            response: answer,
+            correctAnswer: state.sample.target.text,
+          })
+        )
       );
       return definedValues({
         metadata: { [VERDICT_METADATA_KEY]: judged.verdict },

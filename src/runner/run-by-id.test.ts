@@ -172,7 +172,8 @@ describe("solver selection", () => {
       ),
     });
     assertSuccess(counted);
-    expect(counted.success.result.usage.totalCost).toBe(0.5);
+    expect(counted.success.result.usage.totalCost).toBe(0);
+    expect(counted.success.result.scorerUsage?.totalCost).toBe(0.5);
     expect(counted.success.result.sampleScores[0]?.metadata).toMatchObject({
       verdict: "yes",
     });

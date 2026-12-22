@@ -11,6 +11,7 @@ import { definedValues } from "../../../internal/guards";
 import { parseSchema, z } from "../../../internal/zod";
 import type { JudgeConfig } from "../../../judge/judge";
 import type { ResponsesService } from "../../../providers/responses-client";
+import { withAuxiliaryUsage } from "../../../runtime/generation-ids";
 import { WIDESEARCH_META } from "../../benchmark-meta";
 import type { Benchmark, BenchmarkPrimaryScore } from "../../types";
 import { makeSearchBenchmarkLayer } from "../core/benchmark";
@@ -59,12 +60,14 @@ function gradingStage(
               },
               usage: undefined,
             }
-          : yield* gradeWideSearch({
-              responses,
-              judgeConfig,
-              expectedText: state.sample.target.text,
-              predictedAnswer: answer,
-            });
+          : yield* withAuxiliaryUsage(
+              gradeWideSearch({
+                responses,
+                judgeConfig,
+                expectedText: state.sample.target.text,
+                predictedAnswer: answer,
+              })
+            );
       return definedValues({
         metadata: { [GRADE_METADATA_KEY]: result.grade },
         usage: result.usage,

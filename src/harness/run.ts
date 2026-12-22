@@ -46,7 +46,6 @@ import { aggregateScores } from "./metric";
 import { CheckpointStore, ProgressReporter } from "./progress";
 import { Scorer } from "./scorer";
 import { Solver } from "./solver";
-import { mergeModelUsages } from "./usage";
 
 export interface RunConfig {
   readonly epochs: number;
@@ -62,6 +61,7 @@ export interface RunConfig {
 export interface RunResult {
   readonly metrics: AggregateMetrics;
   readonly usage: UsageTotals;
+  readonly scorerUsage?: UsageTotals;
   readonly sampleScores: readonly SampleScore[];
 }
 
@@ -74,13 +74,30 @@ interface SampleEpoch {
 interface FoldAccumulator {
   scores: SampleScore[];
   usage: UsageTotals;
+  scorerUsage: UsageTotals;
 }
 
 type EvalOutcome = {
   sampleScore: SampleScore;
   usage?: ModelUsage;
+  scorerUsage?: ModelUsage;
   generationTimeMs?: number;
 };
+
+function addUsage(
+  totals: UsageTotals,
+  u: ModelUsage | undefined,
+  generationTimeMs: number | undefined
+): UsageTotals {
+  return {
+    inputTokens: totals.inputTokens + (u?.inputTokens ?? 0),
+    outputTokens: totals.outputTokens + (u?.outputTokens ?? 0),
+    totalTokens: totals.totalTokens + (u?.totalTokens ?? 0),
+    reasoningTokens: totals.reasoningTokens + (u?.reasoningTokens ?? 0),
+    totalCost: totals.totalCost + (u?.totalCost ?? 0),
+    generationTimeMs: totals.generationTimeMs + (generationTimeMs ?? 0),
+  };
+}
 
 function sampleEpochStream(
   dataset: DatasetService,
@@ -145,15 +162,8 @@ function accumulateOutcome(
   item: EvalOutcome
 ): FoldAccumulator {
   acc.scores.push(item.sampleScore);
-  const u = item.usage;
-  acc.usage = {
-    inputTokens: acc.usage.inputTokens + (u?.inputTokens ?? 0),
-    outputTokens: acc.usage.outputTokens + (u?.outputTokens ?? 0),
-    totalTokens: acc.usage.totalTokens + (u?.totalTokens ?? 0),
-    reasoningTokens: acc.usage.reasoningTokens + (u?.reasoningTokens ?? 0),
-    totalCost: acc.usage.totalCost + (u?.totalCost ?? 0),
-    generationTimeMs: acc.usage.generationTimeMs + (item.generationTimeMs ?? 0),
-  };
+  acc.usage = addUsage(acc.usage, item.usage, item.generationTimeMs);
+  acc.scorerUsage = addUsage(acc.scorerUsage, item.scorerUsage, undefined);
   return acc;
 }
 
@@ -161,6 +171,7 @@ function finalizeRun(acc: FoldAccumulator): RunResult {
   return {
     metrics: aggregateScores(acc.scores),
     usage: acc.usage,
+    scorerUsage: acc.scorerUsage,
     sampleScores: acc.scores,
   };
 }
@@ -222,7 +233,8 @@ function evaluateOne(
         input: sample.input,
         target: sample.target.text,
       }),
-      usage: mergeModelUsages([state.output?.usage, score.usage]),
+      usage: state.output?.usage,
+      scorerUsage: score.usage,
       generationTimeMs: state.output?.generationTimeMs,
     } as const;
   }).pipe(
@@ -341,6 +353,7 @@ export function runBenchmark(
       const initialAcc: FoldAccumulator = {
         scores: [],
         usage: { ...ZERO_USAGE },
+        scorerUsage: { ...ZERO_USAGE },
       };
       return sampleEpochs.pipe(
         streamMapEffect(
