@@ -55,7 +55,13 @@ export function contextNeedleSample(
 export function makeContextNeedleDatasetLayer(
   opts: ContextNeedleDatasetOptions = { contextLength: DEFAULT_CONTEXT_LENGTH }
 ): Layer<Dataset> {
-  const targets = ladderTargets(opts.contextLength, definedValues(opts));
+  const targets = ladderTargets(
+    opts.contextLength,
+    definedValues({
+      minTokens: opts.minTokens,
+      fillFraction: opts.fillFraction,
+    })
+  );
   return layerSucceed(
     Dataset,
     Dataset.of({
