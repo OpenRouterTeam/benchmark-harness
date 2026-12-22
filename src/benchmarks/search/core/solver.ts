@@ -13,6 +13,7 @@ import {
   timeoutOrElse,
 } from "effect/Effect";
 
+import type { BenchmarkRouting } from "../../../client-routing";
 import type {
   CostTier,
   ReasoningEffort,
@@ -40,7 +41,9 @@ import {
   extractCitations,
   toModelError,
   usageFromResponses,
+  unwrapStreamEvent,
 } from "../../../providers/responses-client";
+import { makeGenerationRouter } from "../../../providers/routed-generation";
 import {
   buildRouterPlugin,
   mergePluginsById,
@@ -93,6 +96,7 @@ export function routerExtraBody(
 }
 
 export interface SearchSolverOptions {
+  readonly routing?: BenchmarkRouting;
   readonly model: string;
   readonly models?: readonly string[];
   readonly instructions: string;
@@ -132,6 +136,7 @@ export function searchSolver(
   responses: ResponsesService,
   opts: SearchSolverOptions
 ): SolverService {
+  const generate = makeGenerationRouter(opts.routing);
   return (state) =>
     gen(function* () {
       const reporter = yield* ProgressReporter;
@@ -176,24 +181,48 @@ export function searchSolver(
           extraBody,
           versionOverride: opts.versionOverride,
         });
-      const { result, attemptResults } = yield* sendWithRetry({
-        responses,
-        body,
-        options: () => ({
-          ...sendOptions(),
-          ...definedValues({
-            onStreamEvent:
-              epoch !== undefined
-                ? makeStreamEventReporter(reporter, state.sample.id, epoch)
-                : undefined,
-          }),
-        }),
-        retryConfig: opts.retry,
-        timeoutMs: opts.timeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS,
-      });
+      const { result, attemptResults, request } = yield* generate(
+        {
+          requestedModel: opts.model,
+          messages: [
+            { role: "system", content: opts.instructions },
+            { role: "user", content: state.sample.input },
+          ],
+          toolNames: body.tools?.map((tool) => tool.type) ?? [],
+        },
+        (model, observation) => {
+          const request = { ...body, model };
+          return sendWithRetry({
+            responses,
+            body: request,
+            options: () => {
+              observation?.onResponseStatus(null, null);
+              const progress =
+                epoch !== undefined
+                  ? makeStreamEventReporter(reporter, state.sample.id, epoch)
+                  : undefined;
+              return {
+                ...sendOptions(),
+                ...definedValues({
+                  onResponseStatus: observation?.onResponseStatus,
+                }),
+                onStreamEvent(event) {
+                  progress?.(event);
+                  if (observation) {
+                    const raw = unwrapStreamEvent(event);
+                    if (isRecord(raw)) observation.onStreamEvent(raw);
+                  }
+                },
+              };
+            },
+            retryConfig: opts.retry,
+            timeoutMs: opts.timeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS,
+          }).pipe(map((output) => ({ ...output, request })));
+        }
+      );
       return completedState({
         state,
-        request: body,
+        request,
         extraBody,
         result,
         attemptResults,

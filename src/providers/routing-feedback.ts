@@ -33,6 +33,26 @@ function tokens(value: unknown): number | undefined {
 export function routingFeedback() {
   let observation = empty();
   return {
+    failed: () =>
+      observation.httpStatus !== null && observation.httpStatus >= 400,
+    onChatCompletion(body: unknown) {
+      if (!isRecord(body)) return;
+      const usage = body["usage"];
+      const raw = isRecord(usage) ? usage : {};
+      this.onStreamEvent({
+        response: {
+          model: body["model"],
+          usage: {
+            input_tokens: raw["prompt_tokens"],
+            output_tokens: raw["completion_tokens"],
+            total_tokens: raw["total_tokens"],
+            input_tokens_details: raw["prompt_tokens_details"],
+            output_tokens_details: raw["completion_tokens_details"],
+            cost: raw["cost"],
+          },
+        },
+      });
+    },
     onResponseStatus(
       httpStatus: number | null,
       responseCacheHit: boolean | null

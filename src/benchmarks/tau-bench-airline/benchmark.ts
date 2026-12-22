@@ -133,6 +133,7 @@ function makeAirlineLayer(
     input.modelLayer ??
     makeOpenRouterModelLayer(
       definedValues({
+        routing: input.routing,
         model: benchmarkConfig.model,
         models: benchmarkConfig.models,
         apiKey: input.apiKey,

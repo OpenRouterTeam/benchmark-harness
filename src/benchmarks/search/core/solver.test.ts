@@ -19,6 +19,7 @@ import {
   noopCheckpointLayer,
   noopProgressLayer,
 } from "../../../../test/helpers/noop-progress-layer";
+import type { BenchmarkRoutingReceipt } from "../../../client-routing";
 import type { TaskState } from "../../../harness/core";
 import { initialTaskState } from "../../../harness/core";
 import type {
@@ -118,6 +119,71 @@ function readMetadata(metadata: unknown): z.infer<typeof SolverMetadataSchema> {
   return parsed.success;
 }
 describe("searchSolver", () => {
+  it("routes only the search generation, preserving native tools and retry feedback", async () => {
+    const receipts: BenchmarkRoutingReceipt[] = [];
+    const sent: ResponsesRequest[] = [];
+    const solver = searchSolver(
+      {
+        send(body, options) {
+          sent.push(body);
+          if (sent.length === 1) {
+            options?.onResponseStatus?.(429, true);
+            return effectFail(
+              new ResponsesError({ message: "retry", retryable: true })
+            );
+          }
+          options?.onResponseStatus?.(200, false);
+          return effectSucceed(fixtureResult({ text: "Exact Answer: 42" }));
+        },
+      },
+      {
+        model: "test/base",
+        lane: LANE,
+        instructions: "Research it.",
+        reasoningEffort: "high",
+        retry: { maxRetries: 1, baseDelayMs: 0 },
+        routing: {
+          candidates: ["test/base", "test/other"],
+          policy: {
+            id: "search",
+            route({ messages, toolNames }) {
+              expect(messages).toEqual([
+                { role: "system", content: "Research it." },
+                { role: "user", content: "Who?" },
+              ]);
+              expect(toolNames).toContain("openrouter:web_search");
+              return { model: "test/other" };
+            },
+          },
+          onReceipt: (receipt) => receipts.push(receipt),
+        },
+      }
+    );
+    await runSolver(
+      solver(
+        initialTaskState({
+          id: "one",
+          input: "Who?",
+          target: { text: "secret" },
+        })
+      )
+    );
+    expect(sent.map((body) => body.model)).toEqual([
+      "test/other",
+      "test/other",
+    ]);
+    expect(sent[0]?.tools?.[0]?.type).toBe("openrouter:web_search");
+    expect(receipts).toMatchObject([
+      {
+        selectedModel: "test/other",
+        httpStatus: 200,
+        responseCacheHit: false,
+        failed: false,
+      },
+    ]);
+    expect(receipts).toHaveLength(1);
+  });
+
   it("completes the task with the cleaned answer and captured usage", async () => {
     const result = fixtureResult({
       text: "Exact Answer: 42",

@@ -11,7 +11,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes. Report security
 
 ## Choose a model per request
 
-Pass a trusted local policy to `runBenchmarkById` for MMLU-Pro or GPQA Diamond. The native solver still constructs the prompt, including GPQA's system message. A decision changes only the model. Provider retries reuse it, and the scorer runs independently.
+Pass a trusted local policy to `runBenchmarkById` for any built-in model benchmark. This covers MMLU-Pro, GPQA Diamond, MMMU-Pro Vision, VGI, IFStruct, ProfBench, ProfBench Judge (chat), both Tau suites, both tool-call suites and all four search suites. DRACO panels, injected benchmarks and the separate ProfBench Decisions API have no compatible model call. The native solver still constructs the prompt, including GPQA's system message. A decision changes only the model. Provider retries reuse it, and the scorer runs independently.
 
 ```ts
 import { definePolicy } from "@openrouter/bench-harness/client-routing";
@@ -37,7 +37,7 @@ const result = await runBenchmarkById({
 });
 ```
 
-Include the configured model in the candidates. The policy gets detached messages, tool names, requested model and candidates. Use a stable ID for each version of the policy and its settings. The local store records `routerId` in the filename and benchmark config.
+Include the configured model in the candidates. The policy gets detached text messages, tool names, requested model and candidates. Media stays on the original inference request. Only solver calls are routed. Search judges, ProfBench graders and simulated Tau users keep their own model settings. Use a stable ID for each version of the policy and its settings. The local store records `routerId` in the filename and benchmark config.
 
 - Set `initialState` to opt into trial memory. Return `{ model, state }` to replace it, or omit `state` to keep it. Only the returned state commits. It must be JSON of at most 65,536 UTF-8 bytes. Existing stateless `defineRouter` policies still work.
 - `onResponse` returns the next state once per generation after streaming and retries. It sees the requested, selected and served models, cost in USD, input/output/total tokens, elapsed milliseconds and failure status. Missing measurements are null. The synchronous receipt sink also gets sample and epoch for joining scores.

@@ -14,6 +14,7 @@ import type {
 } from "../benchmarks/benchmark-config";
 import {
   isKeplerBenchmarkConfig,
+  isModelBenchmarkConfig,
   modelFromConfig,
 } from "../benchmarks/benchmark-config";
 import { getBenchmark } from "../benchmarks/registry";
@@ -266,8 +267,9 @@ function resolveRunBenchmark(input: RunBenchmarkInput): Result.Result<
     if (
       input.injectedBenchmark !== undefined ||
       input.benchmarkId !== config.benchmarkId ||
-      (config.benchmarkId !== "mmlu_pro" &&
-        config.benchmarkId !== "gpqa_diamond")
+      !isKeplerBenchmarkConfig(config) ||
+      !isModelBenchmarkConfig(config) ||
+      (config.benchmarkId === "profbench_judge" && config.solver !== "chat")
     ) {
       return Result.fail("Benchmark does not support client routing");
     }

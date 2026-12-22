@@ -1,10 +1,20 @@
 import { millis } from "effect/Duration";
 import type { Effect } from "effect/Effect";
-import { catchTag, fail, flatMap, gen, mapError, timeout } from "effect/Effect";
+import {
+  catchTag,
+  fail,
+  flatMap,
+  gen,
+  map,
+  mapError,
+  suspend,
+  timeout,
+} from "effect/Effect";
 import type { HttpClient, HttpClientError } from "effect/http";
 import { HttpClientRequest } from "effect/http";
 import * as Result from "effect/Result";
 
+import type { BenchmarkRouting } from "../../client-routing";
 import { parseRetryAfterMs } from "../../datasets/cached-file";
 import type {
   CostTier,
@@ -21,10 +31,16 @@ import {
   BENCH_HARNESS_APP_REFERRER,
   BENCH_HARNESS_APP_TITLE,
 } from "../../providers/app-identity";
+import type { RoutingObservation } from "../../providers/routed-generation";
+import { makeGenerationRouter } from "../../providers/routed-generation";
 import {
   buildRouterPlugin,
   withRouterPlugin,
 } from "../../providers/router-plugin";
+import {
+  RESPONSE_CACHE_STATUS_HEADER,
+  RESPONSE_CACHE_STATUS_HIT,
+} from "../../runtime/response-cache";
 import type { RetryConfig } from "../../runtime/retry";
 import { rateLimitRetrySchedule, retrySalted } from "../../runtime/retry";
 import { TOOLCALL_SCHEMA_FUZZ_META } from "../benchmark-meta";
@@ -189,8 +205,10 @@ function withTimeout<A, E>(
 function requestCompletion(
   client: HttpClient.HttpClient,
   options: ToolCallSchemaFuzzSolverOptions,
-  requestBody: Readonly<Record<string, unknown>>
+  requestBody: Readonly<Record<string, unknown>>,
+  observation?: RoutingObservation
 ): Effect<CompletionResult, ModelError | SolverError> {
+  observation?.onResponseStatus(null, null);
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   const request = HttpClientRequest.post(`${baseUrl}/chat/completions`).pipe(
     HttpClientRequest.setHeaders({
@@ -217,8 +235,20 @@ function requestCompletion(
     ),
     flatMap((response) =>
       gen(function* () {
+        if (observation) {
+          const status = response.headers[RESPONSE_CACHE_STATUS_HEADER];
+          observation.onResponseStatus(
+            response.status,
+            status === RESPONSE_CACHE_STATUS_HIT
+              ? true
+              : status === "MISS"
+                ? false
+                : null
+          );
+        }
         if (response.status >= 200 && response.status < 300) {
           const body: unknown = yield* response.json.pipe(mapError(readError));
+          observation?.onChatCompletion(body);
           return { kind: "completed", body } as const;
         }
         const text = yield* response.text.pipe(mapError(readError));
@@ -256,11 +286,14 @@ export function toolCallSchemaFuzzSolver(
   {
     options,
     cases,
+    routing,
   }: {
+    readonly routing?: BenchmarkRouting;
     readonly options: ToolCallSchemaFuzzSolverOptions;
     readonly cases: CaseLookup;
   }
 ): SolverService {
+  const generate = makeGenerationRouter(routing);
   return (state: TaskState) =>
     gen(function* () {
       const entry = cases.get(state.sample.id);
@@ -269,17 +302,31 @@ export function toolCallSchemaFuzzSolver(
           message: `No toolcall_schema_fuzz case for sample ${state.sample.id}`,
         });
       }
-      const requestBody = buildRequestBody(
+      const { requestBody, result } = yield* generate(
         {
-          ...requestOf(entry, TOOLCALL_SCHEMA_FUZZ_SYSTEM_MESSAGE),
-          temperature: TOOLCALL_SCHEMA_FUZZ_META.temperature,
-          reasoning_effort: options.reasoningEffort,
+          requestedModel: options.model,
+          messages: [
+            { role: "system", content: TOOLCALL_SCHEMA_FUZZ_SYSTEM_MESSAGE },
+            ...entry.messages,
+          ],
+          toolNames: entry.tools.map((tool) => tool.function.name),
         },
-        options
-      );
-      const result = yield* retrySalted(
-        requestCompletion(client, options, requestBody),
-        rateLimitRetrySchedule(options.retry)
+        (model, observation) => {
+          const requestBody = buildRequestBody(
+            {
+              ...requestOf(entry, TOOLCALL_SCHEMA_FUZZ_SYSTEM_MESSAGE),
+              temperature: TOOLCALL_SCHEMA_FUZZ_META.temperature,
+              reasoning_effort: options.reasoningEffort,
+            },
+            { ...options, model }
+          );
+          return retrySalted(
+            suspend(() =>
+              requestCompletion(client, options, requestBody, observation)
+            ),
+            rateLimitRetrySchedule(options.retry)
+          ).pipe(map((result) => ({ requestBody, result })));
+        }
       );
       if (result.kind === "rejected") {
         const output: ModelOutput = {
