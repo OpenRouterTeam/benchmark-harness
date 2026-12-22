@@ -155,6 +155,24 @@ export function resolveSessionId(): string {
   return fromEnv ?? runSync(sync(() => crypto.randomUUID()));
 }
 
+const FEDERATED_ORIGIN = "https://openrouter.ai";
+
+export function checkFederatedBaseUrl(
+  apiKey: ApiKey,
+  baseUrl: string | null
+): void {
+  if (
+    typeof apiKey !== "string" &&
+    baseUrl !== null &&
+    baseUrl.length > 0 &&
+    (!URL.canParse(baseUrl) || new URL(baseUrl).origin !== FEDERATED_ORIGIN)
+  ) {
+    throw new Error(
+      `OPENROUTER_FEDERATION_POLICY_ID needs OPENROUTER_BASE_URL unset or on ${FEDERATED_ORIGIN}.`
+    );
+  }
+}
+
 function resolveApiKey(): ApiKey {
   const read = (name: string): string | null => {
     const value = getOrNull(runSync(optionalEnv(name)));
@@ -198,6 +216,7 @@ function main(): Promise<void> {
   }
   const apiKey = resolveApiKey();
   const baseUrl = getOrNull(runSync(optionalEnv("OPENROUTER_BASE_URL")));
+  checkFederatedBaseUrl(apiKey, baseUrl);
   const epochs = args.epochs ?? benchmark.defaultEpochs;
   const range = resolveRange(args);
   const sessionId = resolveSessionId();
