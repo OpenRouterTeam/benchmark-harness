@@ -74,7 +74,6 @@ export function validateRouting(
   }
 }
 
-/** Only detached, solver-visible fields cross this boundary. Trusted code, not a sandbox. */
 export async function routeRequest(
   routing: ClientRouting,
   input: Omit<RoutingRequest, "candidates">

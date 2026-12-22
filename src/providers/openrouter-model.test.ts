@@ -178,11 +178,11 @@ describe("openrouter-model", () => {
       }).pipe(
         provide(
           makeOpenRouterModelLayer({
-            model: "openai/gpt-5",
+            model: "test/base",
             apiKey: "sk-test",
             baseUrl: "https://example.test",
             routing: {
-              candidates: ["openai/gpt-5", "test/selected"],
+              candidates: ["test/base", "test/selected"],
               policy: { id: "test", route: () => ({ model: "test/selected" }) },
               onReceipt: (receipt) => receipts.push(receipt),
             },
@@ -208,7 +208,9 @@ describe("openrouter-model", () => {
       {
         policyId: "test",
         selectedModel: "test/selected",
-        servedModel: "openrouter/auto",
+        requestedModel: "test/base",
+        servedModel: "openai/gpt-5",
+        costUsd: 0.0046999,
         failed: false,
       },
     ]);
