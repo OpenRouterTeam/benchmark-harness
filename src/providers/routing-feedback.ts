@@ -2,9 +2,9 @@ import type { RoutingResponse } from "../client-routing";
 import { isRecord } from "../internal/guards";
 import { usageFromResponses } from "./responses-client";
 
-type Observation = Pick<
+type Observation = Omit<
   RoutingResponse,
-  "servedModel" | "usage" | "costUsd" | "responseCacheHit" | "httpStatus"
+  "requestedModel" | "selectedModel" | "latencyMs" | "failed"
 >;
 
 function empty(): Observation {

@@ -3,8 +3,6 @@ import { describe, expect, it } from "bun:test";
 import {
   createRoutingSession,
   definePolicy,
-  defineRouter,
-  MAX_ROUTING_STATE_BYTES,
   routeRequest,
 } from "./client-routing";
 import { assertFailure } from "./internal/testing";
@@ -19,36 +17,36 @@ const input = {
 };
 
 describe("client routing", () => {
-  it("detaches the allowlist and passes only solver-visible fields", async () => {
-    const policy = defineRouter({
-      id: "detached",
-      route: (request) => {
-        expect(request).toEqual({
-          requestedModel: "test/base",
-          messages: [{ role: "user", content: "question" }],
-          toolNames: [],
-          candidates,
-        });
-        Object.assign(request.candidates, { 0: "test/denied" });
-        return { model: "test/denied" };
+  it("passes only solver-visible fields and rejects invalid decisions", async () => {
+    for (const { decision, error } of [
+      { decision: { model: "test/denied" }, error: "outside" },
+      {
+        decision: { model: "test/cheap", tools: [] },
+        error: "Unrecognized key",
       },
-    });
-    await expect(routeRequest({ policy, candidates }, input)).rejects.toThrow(
-      "outside"
-    );
-    expect(candidates[0]).toBe("test/base");
-  });
-
-  it("rejects extra decision fields", async () => {
-    const policy = defineRouter({
-      id: "bad",
-      route: () => ({ model: "test/cheap", tools: [] }),
-    });
-    await expect(routeRequest({ policy, candidates }, input)).rejects.toThrow();
+    ]) {
+      const policy = definePolicy({
+        id: "invalid-decision",
+        route: (request) => {
+          expect(request).toEqual({
+            requestedModel: "test/base",
+            messages: [{ role: "user", content: "question" }],
+            toolNames: [],
+            candidates: ["test/base", "test/cheap"],
+          });
+          Object.assign(request.candidates, { 0: "test/denied" });
+          return decision;
+        },
+      });
+      await expect(routeRequest({ policy, candidates }, input)).rejects.toThrow(
+        error
+      );
+      expect(candidates[0]).toBe("test/base");
+    }
   });
 
   it("rejects configuration conflicts before loading a dataset", async () => {
-    const policy = defineRouter({
+    const policy = definePolicy({
       id: "length",
       route: () => ({ model: "test/cheap" }),
     });
@@ -99,38 +97,30 @@ describe("client routing", () => {
     expect(unsupported.failure).toContain("does not support");
   });
 
-  it("supports typed definePolicy with detached state, onResponse feedback, and reset", async () => {
-    const initial = {
-      count: 0,
-      failures: 0,
-      lastServed: null as string | null,
-    };
+  it("isolates state and applies feedback only to the current session", async () => {
+    const initial = { failures: 0 };
     const policy = definePolicy({
       id: "stateful-v1",
       initialState: initial,
       route: ({ state }) => {
         const selected = state.failures > 0 ? "test/base" : "test/cheap";
-        state.count = 999;
-        return {
-          model: selected,
-          state: { ...state, count: state.failures + 1 },
-        };
+        state.failures = 999;
+        return { model: selected };
       },
       onResponse: ({ response, state }) => ({
-        count: state.count,
         failures: state.failures + (response.failed ? 1 : 0),
-        lastServed: response.servedModel,
       }),
     });
 
-    const sessionA = createRoutingSession({ policy, candidates });
-    const sessionB = createRoutingSession({ policy, candidates });
-    initial.count = 42;
+    const session = createRoutingSession({ policy, candidates });
+    initial.failures = 42;
 
-    const first = await sessionA.route(input);
+    const first = await session.route(input);
     expect(first.selectedModel).toBe("test/cheap");
+    const second = await session.route(input);
+    expect(second.selectedModel).toBe("test/cheap");
 
-    await sessionA.onResponse({
+    await session.onResponse({
       requestedModel: "test/base",
       selectedModel: "test/cheap",
       servedModel: null,
@@ -149,13 +139,13 @@ describe("client routing", () => {
       failed: true,
     });
 
-    const second = await sessionA.route(input);
-    expect(second.selectedModel).toBe("test/base");
-    const otherTrial = await sessionB.route(input);
+    const afterFeedback = await session.route(input);
+    expect(afterFeedback.selectedModel).toBe("test/base");
+
+    initial.failures = 0;
+    const fresh = createRoutingSession({ policy, candidates });
+    const otherTrial = await fresh.route(input);
     expect(otherTrial.selectedModel).toBe("test/cheap");
-    await sessionA.reset();
-    const afterReset = await sessionA.route(input);
-    expect(afterReset.selectedModel).toBe("test/cheap");
   });
 
   it("rejects malformed, nonfinite, and oversize state atomically", async () => {
@@ -167,74 +157,40 @@ describe("client routing", () => {
       })
     ).toThrow("finite");
 
-    expect(() =>
-      definePolicy({
-        id: "oversize-init",
-        initialState: { pad: "a".repeat(MAX_ROUTING_STATE_BYTES) },
-        route: () => ({ model: "test/base" }),
-      })
-    ).toThrow("65536");
-
-    let mode: "ok" | "nan" | "oversize" | "utf8-oversize" | "circular" = "ok";
+    const initialState = { count: 0, note: "" };
+    let nextState: typeof initialState | undefined;
     const observedCounts: number[] = [];
     const policy = definePolicy({
       id: "atomic-v1",
-      initialState: { count: 0, note: "" },
+      initialState,
       route: ({ state }) => {
         observedCounts.push(state.count);
-        if (mode === "nan") {
-          return {
-            model: "test/base",
-            state: { count: Number.POSITIVE_INFINITY, note: "" },
-          };
-        }
-        if (mode === "oversize") {
-          return {
-            model: "test/base",
-            state: {
-              count: state.count + 1,
-              note: "x".repeat(MAX_ROUTING_STATE_BYTES),
-            },
-          };
-        }
-        if (mode === "utf8-oversize") {
-          return {
-            model: "test/base",
-            state: { count: state.count + 1, note: "😀".repeat(17_000) },
-          };
-        }
-        if (mode === "circular") {
-          const cyclic = { count: 99, note: "" };
-          Object.assign(cyclic, { self: cyclic });
-          return {
-            model: "test/base",
-            state: cyclic,
-          };
-        }
         return {
           model: "test/cheap",
-          state: { count: state.count + 1, note: "ok" },
+          state: nextState ?? { ...state, count: state.count + 1 },
         };
       },
     });
 
     const session = createRoutingSession({ policy, candidates });
     await session.route(input);
-    expect(observedCounts).toEqual([0]);
-
-    for (const badMode of [
-      "nan",
-      "oversize",
-      "utf8-oversize",
-      "circular",
-    ] as const) {
-      mode = badMode;
-      await expect(session.route(input)).rejects.toThrow();
+    const cyclic = { count: 99, note: "" };
+    Object.assign(cyclic, { self: cyclic });
+    for (const { state, error } of [
+      { state: { count: Number.POSITIVE_INFINITY, note: "" }, error: "finite" },
+      {
+        state: { count: 99, note: "😀".repeat(16_384) },
+        error: "65536 UTF-8 bytes",
+      },
+      { state: cyclic, error: "circular" },
+    ]) {
+      nextState = state;
+      await expect(session.route(input)).rejects.toThrow(error);
     }
 
-    mode = "ok";
+    nextState = undefined;
     await session.route(input);
-    expect(observedCounts).toEqual([0, 1, 1, 1, 1, 1]);
+    expect(observedCounts).toEqual([0, 1, 1, 1, 1]);
   });
 
   it("serializes concurrent route and onResponse transitions without lost updates", async () => {

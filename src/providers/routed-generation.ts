@@ -1,5 +1,5 @@
 import type { Effect } from "effect/Effect";
-import { gen, tapError, tryPromise } from "effect/Effect";
+import { gen, mapError, tapError, tryPromise } from "effect/Effect";
 
 import type {
   BenchmarkRouting,
@@ -10,9 +10,19 @@ import { createRoutingSession } from "../client-routing";
 import { ModelError } from "../harness/core";
 import { getCurrentSampleId } from "../runtime/request-session-id";
 import { getCurrentEpoch } from "../runtime/response-cache";
+import { truncatedMessage } from "../runtime/retry";
 import { routingFeedback } from "./routing-feedback";
 
 export type RoutingObservation = ReturnType<typeof routingFeedback>;
+
+function routingError(
+  stage: "decision" | "feedback",
+  cause: unknown
+): ModelError {
+  return new ModelError({
+    message: `Client routing ${stage} failed: ${truncatedMessage(cause)}`,
+  });
+}
 
 export function makeGenerationRouter(routing: BenchmarkRouting | undefined) {
   const session = routing && createRoutingSession(routing);
@@ -26,7 +36,7 @@ export function makeGenerationRouter(routing: BenchmarkRouting | undefined) {
     return gen(function* () {
       const receipt = yield* tryPromise({
         try: () => session.route(input),
-        catch: () => new ModelError({ message: "Client routing failed" }),
+        catch: (cause) => routingError("decision", cause),
       });
       const sampleId = yield* getCurrentSampleId;
       const epoch = yield* getCurrentEpoch;
@@ -50,10 +60,19 @@ export function makeGenerationRouter(routing: BenchmarkRouting | undefined) {
             });
             await session.onResponse(response);
           },
-          catch: () => new ModelError({ message: "Client routing failed" }),
+          catch: (cause) => routingError("feedback", cause),
         });
       const result = yield* send(receipt.selectedModel, observation).pipe(
-        tapError(() => report(true))
+        tapError((sendError) =>
+          report(true).pipe(
+            mapError(
+              ({ message }) =>
+                new ModelError({
+                  message: `${message} (after generation failed: ${truncatedMessage(sendError)})`,
+                })
+            )
+          )
+        )
       );
       yield* report(observation.failed());
       return result;

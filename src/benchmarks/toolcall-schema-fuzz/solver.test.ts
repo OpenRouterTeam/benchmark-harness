@@ -129,7 +129,10 @@ describe("toolCallSchemaFuzzSolver", () => {
       routing
     );
     assert(isSuccess(rejected));
-    expect(receipts).toHaveLength(2);
+    const withoutChoice = await solve(Response.json({ choices: [] }), routing);
+    assert(isFailure(withoutChoice));
+    expect(receipts).toHaveLength(3);
+    expect(receipts[2]).toMatchObject({ httpStatus: 200, failed: true });
     expect(receipts[0]).toMatchObject({
       selectedModel: "other",
       servedModel: "served",

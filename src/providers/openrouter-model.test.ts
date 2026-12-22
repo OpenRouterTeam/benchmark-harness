@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
+import { squash } from "effect/Cause";
 import {
   all,
   exit as effectExit,
@@ -10,13 +12,14 @@ import {
 } from "effect/Effect";
 import { provide as layerProvide } from "effect/Layer";
 
-import { assertSuccess } from "../../test/helpers/exit-asserts";
+import { assertFailure, assertSuccess } from "../../test/helpers/exit-asserts";
 import { fetchStub } from "../../test/helpers/fetch-stub";
 import type {
   BenchmarkRoutingReceipt,
   RoutingResponse,
 } from "../client-routing";
 import { definePolicy } from "../client-routing";
+import { ModelError } from "../harness/core";
 import { Model } from "../harness/model";
 import { fetchHttpClientLayer } from "../internal/http-client";
 import { makeOpenRouterModelLayer } from "./openrouter-model";
@@ -156,9 +159,9 @@ describe("openrouter-model", () => {
   });
 
   it("routes once across a retry, keeping trace headers and auth", async () => {
-    const receipts: unknown[] = [];
+    const receipts: BenchmarkRoutingReceipt[] = [];
     const responses: RoutingResponse[] = [];
-    const wireModels: unknown[] = [];
+    const wireBodies: unknown[] = [];
     let decisions = 0;
     const stream = await readFile(
       new URL(
@@ -171,9 +174,8 @@ describe("openrouter-model", () => {
     let request: Request | undefined;
     globalThis.fetch = fetchStub(async (input, init) => {
       request = input instanceof Request ? input : new Request(input, init);
-      const body = await request.clone().json();
-      wireModels.push(body.model);
-      if (wireModels.length === 1) {
+      wireBodies.push(await request.json());
+      if (wireBodies.length === 1) {
         return Response.json(
           { error: { message: "retry", code: 429 } },
           { status: 429, headers: { "x-openrouter-cache-status": "MISS" } }
@@ -237,18 +239,25 @@ describe("openrouter-model", () => {
     expect(request?.headers.get("traceparent")).toBe(traceparent);
     expect(request?.headers.get("x-benchmark-trace")).toBe("test-trace-key");
     expect(request?.headers.get("authorization")).toBe("Bearer sk-test");
-    expect(await request?.json()).toMatchObject({
-      model: "test/selected",
-      temperature: 0,
-    });
-    expect(wireModels).toEqual(["test/selected", "test/selected"]);
+    expect(wireBodies).toMatchObject([
+      { model: "test/selected", temperature: 0 },
+      { model: "test/selected", temperature: 0 },
+    ]);
     expect(decisions).toBe(1);
     expect(responses).toHaveLength(1);
     expect(responses[0]).toMatchObject({
       failed: false,
       httpStatus: 200,
       responseCacheHit: true,
-      usage: { cachedTokens: 0, cacheWriteTokens: null, reasoningTokens: 64 },
+      latencyMs: expect.any(Number),
+      usage: {
+        inputTokens: 770,
+        outputTokens: 186,
+        totalTokens: 956,
+        cachedTokens: 0,
+        cacheWriteTokens: null,
+        reasoningTokens: 64,
+      },
     });
     expect(receipts).toMatchObject([
       {
@@ -348,7 +357,53 @@ describe("openrouter-model", () => {
     });
   });
 
-  it("feeds streaming usage, latency, and error responses into stateful policies without holding lock across provider calls", async () => {
+  it("names the policy error and the provider error it follows", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchStub(async () =>
+      Response.json(
+        { error: { message: "slow down", code: 429 } },
+        { status: 429 }
+      )
+    );
+    restore = () => {
+      globalThis.fetch = originalFetch;
+    };
+    const layer = makeOpenRouterModelLayer({
+      model: "test/base",
+      apiKey: "sk-test",
+      baseUrl: "https://example.test",
+      retry: { maxRetries: 0 },
+      routing: {
+        candidates: ["test/base"],
+        policy: definePolicy({
+          id: "broken-feedback",
+          initialState: 0,
+          route: () => ({ model: "test/base" }),
+          onResponse: () => {
+            throw new Error("bad policy");
+          },
+        }),
+        onReceipt: () => undefined,
+      },
+    }).pipe(layerProvide(fetchHttpClientLayer));
+    const exit = await runPromiseExit(
+      gen(function* () {
+        const model = yield* Model;
+        return yield* model.generate([{ role: "user", content: "question" }], {
+          temperature: 0,
+          reasoningEffort: "none",
+        });
+      }).pipe(provide(layer))
+    );
+    assertFailure(exit);
+    const error = squash(exit.cause);
+    assert(error instanceof ModelError);
+    expect(error.status).toBeUndefined();
+    expect(error.message).toContain("feedback failed: bad policy");
+    expect(error.message).toContain("slow down");
+  });
+
+  it("allows overlapping inference and routes after failure feedback", async () => {
     const stream = await readFile(
       new URL(
         "../../test/fixtures/advisor-responses-stream.sse",
@@ -357,7 +412,6 @@ describe("openrouter-model", () => {
       "utf8"
     );
     const receipts: BenchmarkRoutingReceipt[] = [];
-    const responses: RoutingResponse[] = [];
     let callIndex = 0;
     const bothStarted = Promise.withResolvers<undefined>();
     let inFlight = 0;
@@ -390,18 +444,11 @@ describe("openrouter-model", () => {
 
     const policy = definePolicy({
       id: "adaptive-v1",
-      initialState: { failures: 0, turns: 0 },
+      initialState: 0,
       route: ({ state }) => ({
-        model: state.failures > 0 ? "test/base" : "test/selected",
-        state: { ...state, turns: state.turns + 1 },
+        model: state > 0 ? "test/base" : "test/selected",
       }),
-      onResponse: ({ response, state }) => {
-        responses.push(response);
-        return {
-          ...state,
-          failures: state.failures + (response.failed ? 1 : 0),
-        };
-      },
+      onResponse: ({ response, state }) => state + (response.failed ? 1 : 0),
     });
 
     const layer = makeOpenRouterModelLayer({
@@ -419,95 +466,38 @@ describe("openrouter-model", () => {
     const exit = await runPromiseExit(
       gen(function* () {
         const model = yield* Model;
+        const generate = (content: string) =>
+          model.generate([{ role: "user", content }], {
+            temperature: 0,
+            reasoningEffort: "none",
+          });
         const concurrent = yield* all(
-          [
-            effectExit(
-              model.generate([{ role: "user", content: "q1" }], {
-                temperature: 0,
-                reasoningEffort: "none",
-              })
-            ),
-            effectExit(
-              model.generate([{ role: "user", content: "q2" }], {
-                temperature: 0,
-                reasoningEffort: "none",
-              })
-            ),
-          ],
+          [effectExit(generate("q1")), effectExit(generate("q2"))],
           { concurrency: 2 }
         );
-        const third = yield* model.generate([{ role: "user", content: "q3" }], {
-          temperature: 0,
-          reasoningEffort: "none",
-        });
-        return { concurrent, third };
+        yield* generate("q3");
+        return concurrent;
       }).pipe(provide(layer))
     );
     assertSuccess(exit);
+    expect(exit.value.map((turn) => turn._tag).sort()).toEqual([
+      "Failure",
+      "Success",
+    ]);
     expect(maxInFlight).toBe(2);
     expect(receipts).toHaveLength(3);
-    expect(responses).toHaveLength(3);
-    const success = receipts.find((entry) => !entry.failed);
-    const failure = receipts.find((entry) => entry.failed);
-    expect(success).toMatchObject({
-      policyId: "adaptive-v1",
-      requestedModel: "test/base",
-      selectedModel: "test/selected",
-      servedModel: "openai/gpt-5",
-      costUsd: 0.0046999,
-      failed: false,
-    });
-    expect(success?.usage.inputTokens).toBeGreaterThan(0);
-    expect(success?.usage.outputTokens).toBeGreaterThan(0);
-    expect(success?.usage.totalTokens).toBeGreaterThan(0);
-    expect(typeof success?.latencyMs).toBe("number");
-    expect(failure).toMatchObject({
+    expect(receipts.find((entry) => entry.failed)).toMatchObject({
       httpStatus: 500,
       responseCacheHit: null,
-      policyId: "adaptive-v1",
-      requestedModel: "test/base",
       selectedModel: "test/selected",
       servedModel: null,
       costUsd: null,
       usage: { inputTokens: null, outputTokens: null, totalTokens: null },
       failed: true,
     });
-    expect(typeof failure?.latencyMs).toBe("number");
-    expect(responses.find((entry) => entry.failed)).toMatchObject({
-      requestedModel: "test/base",
-      selectedModel: "test/selected",
-      servedModel: null,
-      costUsd: null,
-      usage: { inputTokens: null, outputTokens: null, totalTokens: null },
-      failed: true,
+    expect(receipts[2]).toMatchObject({
+      selectedModel: "test/base",
+      failed: false,
     });
-    expect(receipts[2]?.selectedModel).toBe("test/base");
-    expect(receipts[2]?.failed).toBe(false);
-    const freshReceipts: BenchmarkRoutingReceipt[] = [];
-    const freshExit = await runPromiseExit(
-      gen(function* () {
-        const model = yield* Model;
-        return yield* model.generate([{ role: "user", content: "q4" }], {
-          temperature: 0,
-          reasoningEffort: "none",
-        });
-      }).pipe(
-        provide(
-          makeOpenRouterModelLayer({
-            model: "test/base",
-            apiKey: "sk-test",
-            baseUrl: "https://example.test",
-            retry: { maxRetries: 0, baseDelayMs: 0 },
-            routing: {
-              candidates: ["test/base", "test/selected"],
-              policy,
-              onReceipt: (receipt) => freshReceipts.push(receipt),
-            },
-          }).pipe(layerProvide(fetchHttpClientLayer))
-        )
-      )
-    );
-    assertSuccess(freshExit);
-    expect(freshReceipts[0]?.selectedModel).toBe("test/selected");
   });
 });

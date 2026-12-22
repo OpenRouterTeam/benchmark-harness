@@ -37,17 +37,17 @@ const result = await runBenchmarkById({
 });
 ```
 
-Include the configured model in the candidates. The policy gets detached text messages, tool names, requested model and candidates. Media stays on the original inference request. Only solver calls are routed. Search judges, ProfBench graders and simulated Tau users keep their own model settings. Use a stable ID for each version of the policy and its settings. The local store records `routerId` in the filename and benchmark config.
+Include the configured model in the candidates. The policy gets detached text messages, tool names, requested model and candidates. Media stays on the original inference request. Only solver calls are routed. Search judges, ProfBench graders and simulated Tau users keep their own model settings. `toolNames` lists declared tools, so the search plugin lane reports none. Use a stable ID for each version of the policy and its settings. The local store records `routerId` in the filename and benchmark config.
 
-- Set `initialState` to opt into trial memory. Return `{ model, state }` to replace it, or omit `state` to keep it. Only the returned state commits. It must be JSON of at most 65,536 UTF-8 bytes. Existing stateless `defineRouter` policies still work.
-- `onResponse` returns the next state once per generation after streaming and retries. It sees the requested, selected and served models, cost in USD, input/output/total tokens, elapsed milliseconds and failure status. Missing measurements are null. The synchronous receipt sink also gets sample and epoch for joining scores.
-- A trial serializes state changes while inference can overlap. Responses update the latest state in completion order. A fresh run starts over. For direct calls use `createRoutingSession` and pass each result to `session.onResponse`. The one-shot `routeRequest` helper starts fresh on every call.
+- Set `initialState` to give the policy memory. One `runBenchmarkById` call shares that memory across all its samples, epochs and turns, and the next call starts over. Return `{ model, state }` to replace it, or omit `state` to keep it. Only the returned state commits. It must be JSON of at most 65,536 UTF-8 bytes.
+- `onResponse` returns the next state once per generation after streaming and retries. It sees the requested, selected and served models, cost in USD, input/output/total tokens, elapsed milliseconds and failure status. `failed` means the generation failed, not that the answer scored badly. An accepted blank or incomplete answer is not a failure. A canceled run may skip the last receipts. Missing measurements are null. The synchronous receipt sink also gets sample and epoch for joining scores.
+- State changes are serialized while inference can overlap. Responses update the latest state in completion order, so what a decision sees depends on concurrency. For direct calls use `createRoutingSession` and pass each result to `session.onResponse`. The one-shot `routeRequest` helper starts fresh on every call.
 
 `usage.cachedTokens` and `usage.cacheWriteTokens` describe prompt reuse and writes. `usage.reasoningTokens` is a breakdown of output tokens. A zero is a reported zero. Missing fields stay `null`, even when the SDK needs defaults to decode a response. `responseCacheHit` describes a whole-response replay, based exclusively on an explicit OpenRouter HIT or MISS header. `httpStatus` is the last attempt’s upstream HTTP status or `null` if no response arrived. Latency includes retries. Costs and token counts describe the final attempt.
 
 Callbacks run as trusted host code with no sandbox or auxiliary inference budget. Never load code from job JSON.
 
-Unsupported benchmarks, solver overrides, model lists, endpoint pins, router options and extra bodies are rejected. A denied decision or policy error stops the run before sending that request.
+Unsupported benchmarks, solver overrides, model lists, endpoint pins, router options and extra bodies are rejected. A denied decision or `route` error stops the run before sending that request. An `onResponse` or `onReceipt` error stops it after the response, which is not scored.
 
 ## Run a different solver
 

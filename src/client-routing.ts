@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-export const MAX_ROUTING_STATE_BYTES = 65_536;
+const MAX_ROUTING_STATE_BYTES = 65_536;
 
-export type JsonValue =
+type JsonValue =
   | string
   | number
   | boolean
@@ -13,6 +13,7 @@ export type JsonValue =
 const textEncoder = new TextEncoder();
 
 const model = z.string().min(1).max(256).regex(/^\S+$/u);
+const candidateModels = z.array(model).min(1);
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/u);
 const decision = z.strictObject({
   model,
@@ -46,8 +47,12 @@ const routingResponseSchema = z.strictObject({
   responseCacheHit: z.boolean().nullable(),
 });
 
-export type RoutingUsage = Readonly<z.infer<typeof routingUsageSchema>>;
-export type RoutingResponse = Readonly<z.infer<typeof routingResponseSchema>>;
+type RoutingResponseData = z.infer<typeof routingResponseSchema>;
+export type RoutingResponse = Readonly<
+  Omit<RoutingResponseData, "usage"> & {
+    usage: Readonly<RoutingResponseData["usage"]>;
+  }
+>;
 
 export type RoutingRequest<
   State extends JsonValue | undefined = JsonValue | undefined,
@@ -63,14 +68,14 @@ export type RoutingRequest<
   ? { readonly state?: State }
   : { readonly state: State });
 
-export interface RoutingDecision<
+interface RoutingDecision<
   State extends JsonValue | undefined = JsonValue | undefined,
 > {
   readonly model: string;
   readonly state?: State;
 }
 
-export interface RoutingPolicy<
+interface RoutingPolicy<
   State extends JsonValue | undefined = JsonValue | undefined,
 > {
   readonly id: string;
@@ -84,12 +89,12 @@ export interface RoutingPolicy<
   }) => State | Promise<State>;
 }
 
-export interface ClientRouting {
+interface ClientRouting {
   readonly policy: RoutingPolicy;
   readonly candidates: readonly string[];
 }
 
-export interface RoutingReceipt {
+interface RoutingReceipt {
   readonly policyId: string;
   readonly requestedModel: string;
   readonly selectedModel: string;
@@ -106,13 +111,11 @@ export interface BenchmarkRouting extends ClientRouting {
   readonly onReceipt: (receipt: BenchmarkRoutingReceipt) => void;
 }
 
-export interface RoutingSession {
-  readonly policyId: string;
+interface RoutingSession {
   readonly route: (
     input: Omit<RoutingRequest, "candidates" | "state">
   ) => Promise<RoutingReceipt>;
   readonly onResponse: (response: RoutingResponse) => Promise<void>;
-  readonly reset: () => Promise<void>;
 }
 
 function assertJsonValue(value: unknown, seen: Set<object>): void {
@@ -207,14 +210,12 @@ export function definePolicy(policy: RoutingPolicy): RoutingPolicy {
   return policy;
 }
 
-export const defineRouter = definePolicy;
-
 export function validateRouting(
   routing: ClientRouting,
   requestedModel: string
 ): void {
   validatePolicy(routing.policy);
-  const models = z.array(model).min(1).parse(routing.candidates);
+  const models = candidateModels.parse(routing.candidates);
   if (
     !models.includes(requestedModel) ||
     new Set(models).size !== models.length
@@ -225,7 +226,7 @@ export function validateRouting(
 
 export function createRoutingSession(routing: ClientRouting): RoutingSession {
   const initialSerializedState = validatePolicy(routing.policy);
-  const validatedCandidates = z.array(model).min(1).parse(routing.candidates);
+  const validatedCandidates = candidateModels.parse(routing.candidates);
   if (new Set(validatedCandidates).size !== validatedCandidates.length) {
     throw new Error("Expected unique routing candidates");
   }
@@ -244,7 +245,6 @@ export function createRoutingSession(routing: ClientRouting): RoutingSession {
   };
 
   return {
-    policyId,
     route: (input) =>
       enqueue(async () => {
         const parsed = request.parse(input);
@@ -296,10 +296,6 @@ export function createRoutingSession(routing: ClientRouting): RoutingSession {
           state: cloneRoutingState(currentSerializedState),
         });
         currentSerializedState = serializeRoutingState(nextState);
-      }),
-    reset: () =>
-      enqueue(async () => {
-        currentSerializedState = initialSerializedState;
       }),
   };
 }

@@ -208,6 +208,7 @@ export function makeResponsesLayer(config: ResponsesConfig): Layer<Responses> {
     let cacheStatus: string | undefined;
     let cacheSourceId: string | undefined;
     let streamedInput: readonly unknown[] | undefined;
+    let attemptSignal: AbortSignal | undefined;
     const httpClient = new HTTPClient({
       fetcher: async (input, init) => {
         const request = await mergeExtraBody(input, init, options.extraBody);
@@ -219,7 +220,9 @@ export function makeResponsesLayer(config: ResponsesConfig): Layer<Responses> {
           response.headers.get(RESPONSE_CACHE_STATUS_HEADER) ?? undefined;
         const hit = responseCacheHit(cacheStatus);
         isCacheHit = hit === true;
-        options.onResponseStatus?.(response.status || null, hit);
+        if (!attemptSignal?.aborted) {
+          options.onResponseStatus?.(response.status || null, hit);
+        }
         cacheSourceId =
           response.headers.get(RESPONSE_CACHE_SOURCE_ID_HEADER) ?? undefined;
         options.onResponseIdentifiers?.(identifiers);
@@ -256,6 +259,7 @@ export function makeResponsesLayer(config: ResponsesConfig): Layer<Responses> {
     };
     return tryPromise({
       try: async (signal) => {
+        attemptSignal = signal;
         identifiers = {};
         const outboundInput = outboundInputItems(body.input);
         streamedInput =
@@ -289,7 +293,15 @@ export function makeResponsesLayer(config: ResponsesConfig): Layer<Responses> {
             retryable: false,
           });
         }
-        return consumeStream(stream, options.onStreamEvent, identifiers);
+        return consumeStream(
+          stream,
+          (event) => {
+            if (!signal.aborted) {
+              options.onStreamEvent?.(event);
+            }
+          },
+          identifiers
+        );
       },
       catch: (cause) => toResponsesError(cause, identifiers),
     }).pipe(

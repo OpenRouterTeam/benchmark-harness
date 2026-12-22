@@ -1,9 +1,14 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { setImmediate } from "node:timers/promises";
 
 import type { ResponsesRequest, StreamEvents } from "@openrouter/sdk/models";
 import type { Effect } from "effect/Effect";
 import {
   fail as effectFail,
+  forkChild,
+  gen,
+  promise,
   succeed as effectSucceed,
   provide,
   runPromise,
@@ -13,8 +18,11 @@ import {
 } from "effect/Effect";
 import type { Exit } from "effect/Exit";
 import { isFailure } from "effect/Exit";
+import { join } from "effect/Fiber";
 import { mergeAll, succeed as layerSucceed } from "effect/Layer";
+import { TestClock } from "effect/testing";
 
+import { fetchStub } from "../../../../test/helpers/fetch-stub";
 import {
   noopCheckpointLayer,
   noopProgressLayer,
@@ -38,7 +46,11 @@ import type {
   ResponsesSendOptions,
   ResponsesService,
 } from "../../../providers/responses-client";
-import { ResponsesError } from "../../../providers/responses-client";
+import {
+  makeResponsesLayer,
+  Responses,
+  ResponsesError,
+} from "../../../providers/responses-client";
 import { BENCHMARK_LEAK_EXCLUDED_DOMAINS } from "./blocklist";
 import type { SearchLaneConfig } from "./config";
 import { SearchLaneConfigSchema } from "./config";
@@ -119,6 +131,12 @@ function readMetadata(metadata: unknown): z.infer<typeof SolverMetadataSchema> {
   return parsed.success;
 }
 describe("searchSolver", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
   it("routes only the search generation, preserving native tools and retry feedback", async () => {
     const receipts: BenchmarkRoutingReceipt[] = [];
     const sent: ResponsesRequest[] = [];
@@ -182,6 +200,83 @@ describe("searchSolver", () => {
       },
     ]);
     expect(receipts).toHaveLength(1);
+  });
+
+  it("ignores headers from a timed-out attempt that arrive during its retry", async () => {
+    const stream = await readFile(
+      new URL(
+        "../../../../test/fixtures/advisor-responses-stream.sse",
+        import.meta.url
+      ),
+      "utf8"
+    );
+    const respond = (body: BodyInit, cacheStatus: string) =>
+      new Response(body, {
+        headers: {
+          "content-type": "text/event-stream",
+          "x-openrouter-cache-status": cacheStatus,
+        },
+      });
+    const firstStarted = Promise.withResolvers<undefined>();
+    const firstResponse = Promise.withResolvers<Response>();
+    const receipts: BenchmarkRoutingReceipt[] = [];
+    let attempts = 0;
+    globalThis.fetch = fetchStub(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        firstStarted.resolve(undefined);
+        return firstResponse.promise;
+      }
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          firstResponse.resolve(respond(stream, "HIT"));
+          await setImmediate();
+          controller.enqueue(new TextEncoder().encode(stream));
+          controller.close();
+        },
+      });
+      return respond(body, "MISS");
+    });
+    await runPromise(
+      gen(function* () {
+        const solver = searchSolver(yield* Responses, {
+          model: "test/base",
+          lane: LANE,
+          instructions: "Research it.",
+          reasoningEffort: "high",
+          timeoutMs: 60_000,
+          retry: { maxRetries: 1, baseDelayMs: 0 },
+          routing: {
+            candidates: ["test/base"],
+            policy: { id: "late", route: () => ({ model: "test/base" }) },
+            onReceipt: (receipt) => receipts.push(receipt),
+          },
+        });
+        const fiber = yield* forkChild(
+          solver(
+            initialTaskState({ id: "one", input: "Who?", target: { text: "" } })
+          )
+        );
+        yield* promise(() => firstStarted.promise);
+        yield* TestClock.adjust("60 seconds");
+        return yield* join(fiber);
+      }).pipe(
+        provide(
+          mergeAll(
+            noopLayers,
+            makeResponsesLayer({
+              apiKey: "sk-test",
+              baseUrl: "https://example.test",
+            }),
+            TestClock.layer()
+          )
+        )
+      )
+    );
+    expect(attempts).toBe(2);
+    expect(receipts).toMatchObject([
+      { failed: false, httpStatus: 200, responseCacheHit: false },
+    ]);
   });
 
   it("completes the task with the cleaned answer and captured usage", async () => {
