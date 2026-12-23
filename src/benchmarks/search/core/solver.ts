@@ -1,5 +1,5 @@
 import type { ResponsesRequest, StreamEvents } from "@openrouter/sdk/models";
-import { responsesRequestToJSON } from "@openrouter/sdk/models";
+import { responsesRequestToJSON } from "@openrouter/sdk/models/responsesrequest";
 import type { Effect } from "effect/Effect";
 import {
   catchTag,

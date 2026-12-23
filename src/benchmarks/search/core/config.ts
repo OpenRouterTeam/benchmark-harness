@@ -1,4 +1,4 @@
-import { WebSearchMode } from "@openrouter/sdk/models";
+import { WebSearchMode } from "@openrouter/sdk/models/websearchmode";
 
 import {
   MAX_SERVER_TOOL_CALLS,
