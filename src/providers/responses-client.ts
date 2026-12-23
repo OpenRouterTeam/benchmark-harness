@@ -4,7 +4,6 @@ import type {
   ResponsesRequest,
   StreamEvents,
 } from "@openrouter/sdk/models";
-import { InputsUnion$outboundSchema } from "@openrouter/sdk/models";
 import {
   ConnectionError,
   InvalidRequestError,
@@ -14,6 +13,7 @@ import {
 } from "@openrouter/sdk/models/errors/httpclienterrors";
 import { OpenRouterError } from "@openrouter/sdk/models/errors/openroutererror";
 import { SDKValidationError } from "@openrouter/sdk/models/errors/sdkvalidationerror";
+import { InputsUnion$outboundSchema } from "@openrouter/sdk/models/inputsunion";
 import { streamEventsFromJSON } from "@openrouter/sdk/models/streamevents";
 import { Responses as ResponsesClient } from "@openrouter/sdk/sdk/responses";
 import { Service } from "effect/Context";
